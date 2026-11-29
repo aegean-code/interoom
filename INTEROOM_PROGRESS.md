@@ -97,7 +97,7 @@ Files: `src/members*`, navigation/routing and notification integration, the new 
 
 3. Resend DNS/SMTP completion and real verification/reset email delivery (Google sign-in is live and verified).
 4. Profile photo release verification (implementation and isolated checks complete).
-5. Student verification and moderation.
+5. Student verification and moderation — implemented; production rollout in progress (see below).
 6. Navy/blue visual refresh while preserving globe branding.
 7. Aggregated admin analytics.
 8. Community memberships and richer post interactions.
@@ -115,3 +115,16 @@ The additive `20261127160225_profile_photos.sql` migration is applied to the exi
 All 84 automated tests and the production build pass. Tests cover owner/anonymous/unverified permissions, cross-account writes, stale saves, quota/type/size restrictions, blocked access, propagation through existing RPCs, signed-URL deduplication, failed uploads and cleanup. The browser harness uses real isolated SQL with a local Storage transport: unsupported-file rejection, crop preview, save, display in another member's card, refresh persistence and removal passed. The open editor fits a 390px frame without horizontal overflow. The existing bundle-size warning remains.
 
 Files: `src/avatar*`, `src/photo-image.js`, existing avatar/data-query integrations, the migration, `tests/avatar.test.js`, Storage fixtures and browser harness. Production rollout status is recorded in the accompanying PR.
+
+
+## Priority 5 — student verification and moderation (2026-11-29)
+
+Added a Student verification page in the existing navigation. Members with confirmed emails and completed profiles can submit a private request tied to their saved school. Admin panel now has Registered users, Verification and Reports tabs. Admins can approve/decline requests with feedback or revoke a badge; no one can approve their own request. Badges appear on member cards, account profiles and community authors. Changing school invalidates the badge and any pending request. This release keeps existing access unchanged; verification is a reviewed badge, not an automatic claim of eligibility or school endorsement. Requests accept text and an optional school website, with explicit guidance against sending identity documents or private contact details.
+
+Reports from posts, replies, room chat and reported private-message snapshots enter an admin-only queue, including existing reports. Admins can record a review/dismissal, or hide/restore community content. Hidden posts also hide their replies/reactions and stop accepting new replies/reactions; hidden activity no longer contributes unread counts. Original content is preserved. Private-message review shows only the reported snapshot and does not grant admins inbox access, delete messages or impose account restrictions. Review actions are logged privately and protected against stale saves.
+
+The migration `20261129141232_student_verification_moderation.sql` is applied to the existing Supabase project. Live privilege checks confirm anonymous calls, direct private-table reads, helper execution and client visibility writes are denied. The security advisor adds only the intentional no-policy notices for private tables; previous warnings are unchanged. The additive migration introduces private verification requests, moderation cases and review history, a read-only public badge relation, and server-controlled visibility flags on community content. Existing accounts, messages and profiles are retained. Requests are capped at three per day; community and DM reports share a ten-per-hour cap. No real verification or moderation decisions were made during implementation.
+
+Validation: all 95 automated tests pass, including permission boundaries, self-approval denial, stale writes, school changes, revocation, privacy, quotas, report import, reversible hiding, dependent content and unread state, DM isolation and pagination. Build and whitespace checks pass; the existing bundle-size warning remains. Isolated browser checks passed request → admin approval → badge after refresh, hide → absence from community → restore, and a 390px layout with no horizontal overflow. Production rollout and live read-only checks are recorded in the release PR.
+
+Files: `src/trust*`, navigation/profile/badge integration, `supabase/migrations/*_student_verification_moderation.sql`, `tests/trust.test.js` and the isolated trust browser harness. Resend SMTP remains unfinished and is not changed by this release.

@@ -10,12 +10,13 @@ import {
 } from './community';
 import { roomById, rooms } from './rooms';
 import { currentRoute, roomUrl } from './routing';
-import { AmbassadorBadge, AmbassadorDirectory, AmbassadorAdmin } from './ambassadors';
+import { AmbassadorBadge, AmbassadorDirectory } from './ambassadors';
 import { authCallbackFailure, authErrorMessage, cleanAuthCallbackUrl, emailRequests, googleSignInAvailable, googleSignInUrl, initialAuthSession, sendAuthEmail } from './auth';
 import { MessagesPage, UnreadBadge, useMessaging } from './messaging';
 import { NotificationBell, useNotifications, useRoomReadMarker } from './notifications';
 import { MembersPage } from './members';
 import { Avatar, AvatarEditor, AvatarProvider } from './avatar';
+import { AdminPanel, StudentBadge, StudentVerification } from './trust';
 import './style.css';
 
 const timestamp = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
@@ -220,7 +221,7 @@ function AuthForm({ userId, profile, metadata, recovery, initialMode = 'login', 
       <label>Display name<input required minLength={2} maxLength={40} autoComplete="nickname" value={name} onChange={e => setName(e.target.value)} /></label>
       {userId && <label>Username (optional)<input minLength={3} maxLength={24} pattern="[a-z][a-z0-9_]{2,23}" placeholder="your_username" autoCapitalize="none" value={username} onChange={e => setUsername(e.target.value.toLowerCase())} /><small>3–24 letters, numbers or underscores. Start with a letter.</small></label>}
       <label>International school (optional)<input maxLength={120} value={school} onChange={e => setSchool(e.target.value)} /></label>
-      <AmbassadorBadge appointment={profile?.ambassadors} />
+      <AmbassadorBadge appointment={profile?.ambassadors} /><StudentBadge verification={profile?.student_verifications} />
       <label>Country (optional)<input maxLength={60} value={country} onChange={e => setCountry(e.target.value)} /></label>
     </>}
     {error && <p className="error" role="alert">{error}</p>}
@@ -295,7 +296,7 @@ function Author({ entry }) {
       <Avatar name={entry.profile?.name} userId={entry.author_id} path={entry.profile?.avatar_path} />
       <div>
         <strong>{entry.profile?.name || 'Member'}</strong>
-        <AmbassadorBadge appointment={entry.profile?.ambassadors} />
+        <AmbassadorBadge appointment={entry.profile?.ambassadors} /><StudentBadge verification={entry.profile?.student_verifications} />
         <small>
           {[entry.profile?.country, entry.created_at && timestamp.format(new Date(entry.created_at))].filter(Boolean).join(' · ')}
         </small>
@@ -480,7 +481,7 @@ function App() {
   const userId = sessionUser?.id;
   const member = Boolean(userId);
   const room = roomById[roomId];
-  const specialView = ['ambassadors', 'admin', 'messages', 'members'].includes(view);
+  const specialView = ['ambassadors', 'admin', 'messages', 'members', 'verification'].includes(view);
   const canMessage = Boolean(userId && sessionUser?.email_confirmed_at && profile);
   const inbox = useMessaging(canMessage ? userId : null);
   const notifications = useNotifications(canMessage ? userId : null);
@@ -581,6 +582,7 @@ function App() {
           <button className={view === 'messages' ? 'current' : ''} aria-current={view === 'messages' ? 'page' : undefined} onClick={() => navigate(null, 'messages')}><MessageCircle size={18} /> Messages <UnreadBadge count={inbox.unread_count} /></button>
           <button className={view === 'members' ? 'current' : ''} aria-current={view === 'members' ? 'page' : undefined} onClick={() => navigate(null, 'members')}><Users size={18} /> Members</button>
           <button className={view === 'ambassadors' ? 'current' : ''} aria-current={view === 'ambassadors' ? 'page' : undefined} onClick={() => navigate(null, 'ambassadors')}><GraduationCap size={18} /> Ambassadors</button>
+          <button className={view === 'verification' ? 'current' : ''} aria-current={view === 'verification' ? 'page' : undefined} onClick={() => navigate(null, 'verification')}><ShieldCheck size={18} /> Student verification</button>
           {admin && <button className={view === 'admin' ? 'current' : ''} aria-current={view === 'admin' ? 'page' : undefined} onClick={() => navigate(null, 'admin')}><ShieldCheck size={18} /> Admin panel</button>}
           <p className="nav-label">Rooms</p>
           {rooms.map(item => (
@@ -611,7 +613,7 @@ function App() {
 
         <main className="content">
           {specialView ? <>
-            {view === 'members' ? <MembersPage key={userId || 'guest'} userId={userId} eligible={canMessage} signIn={requireProfile} openConversation={id => navigate(null, 'messages', id)} /> : view === 'messages' ? <MessagesPage key={userId || 'guest'} userId={userId} eligible={canMessage} inbox={inbox} conversationId={conversationId} openConversation={id => navigate(null, 'messages', id)} signIn={requireProfile} /> : view === 'ambassadors' ? <AmbassadorDirectory member={member} signIn={requireProfile} /> : <AmbassadorAdmin member={member} admin={admin} roleError={roleError} refreshRole={() => setRoleRetry(v => v + 1)} signIn={requireProfile} onChanged={() => setProfileRetry(v => v + 1)} />}
+            {view === 'verification' ? <StudentVerification key={`${userId}:${profile?.school}`} userId={userId} eligible={canMessage} signIn={requireProfile} editProfile={requireProfile} /> : view === 'members' ? <MembersPage key={userId || 'guest'} userId={userId} eligible={canMessage} signIn={requireProfile} openConversation={id => navigate(null, 'messages', id)} /> : view === 'messages' ? <MessagesPage key={userId || 'guest'} userId={userId} eligible={canMessage} inbox={inbox} conversationId={conversationId} openConversation={id => navigate(null, 'messages', id)} signIn={requireProfile} /> : view === 'ambassadors' ? <AmbassadorDirectory member={member} signIn={requireProfile} /> : <AdminPanel userId={userId} member={member} admin={admin} roleError={roleError} refreshRole={() => setRoleRetry(v => v + 1)} signIn={requireProfile} onChanged={() => setProfileRetry(v => v + 1)} />}
           </> : <>
           {!room ? <section className="welcome">
             <div className="welcome-copy"><span className="welcome-eyebrow">Different schools. A shared room.</span><h1>Welcome to<br /><em>Interoom.</em></h1><p>A place to talk about school, moving abroad, and the things your friends back home might not get.</p><div className="welcome-note"><span>New here? Start with a hello.</span><button className="text-button" onClick={() => navigate('general', 'chat')}>Go to General <ArrowRight size={14} /></button></div></div>
