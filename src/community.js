@@ -10,13 +10,13 @@ export const supabase = url && key ? createBrowserClient(url, key, {
     ...(isInteroomHost(window.location.hostname) ? { domain: '.interoom.org' } : {}),
   },
 }) : null;
-const authors = 'profile:profiles(name,avatar_path,country,ambassadors(school))';
+const authors = 'profile:profiles(name,avatar_path,country,ambassadors(school),student_verifications(school))';
 async function data(result) {
   if (result.error) throw result.error;
   return result.data;
 }
 export async function getProfile(id) {
-  return data(await supabase.from('profiles').select('name,avatar_path,country,school,username,ambassadors(school)').eq('id', id).maybeSingle());
+  return data(await supabase.from('profiles').select('name,avatar_path,country,school,username,ambassadors(school),student_verifications(school)').eq('id', id).maybeSingle());
 }
 export async function saveProfile(id, profile, exists) {
   if (exists) await data(await supabase.from('profiles').update(profile).eq('id', id));

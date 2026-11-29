@@ -5,6 +5,7 @@ import { messagingApi } from './messaging';
 import { createMembersApi, memberError } from './members-api';
 import { Avatar, AvatarEditor } from './avatar';
 import './members.css';
+import { StudentBadge } from './trust';
 
 export const membersApi = createMembersApi(supabase);
 const tabs = [['discover', 'Discover'], ['friends', 'Friends'], ['requests', 'Requests']];
@@ -78,6 +79,7 @@ export function MembersPage({ userId, eligible, signIn, openConversation, editBa
     <div className="member-grid">{visible?.items?.map(person => <article className="member-card" key={person.id}>
       <header><Avatar name={person.name} userId={person.id} path={person.avatar_path} className="dm-avatar" /><div><h2>{person.name}</h2>{person.username && <small>@{person.username}</small>}</div>{person.relationship === 'friends' && <span className="member-friend-label"><Check size={14} /> Friends</span>}</header>
       {(person.school || person.country) && <p className="member-location"><Globe2 size={14} aria-hidden="true" />{[person.school, person.country].filter(Boolean).join(' · ')}</p>}
+      <StudentBadge verification={person.verified_school ? { school: person.verified_school } : null} />
       {person.bio && <p className="member-bio">{person.bio}</p>}
       {person.interests && <ul className="member-tags" aria-label="Interests">{person.interests.split(',').map(s => s.trim()).filter(Boolean).slice(0, 8).map((s, i) => <li key={i}>{s}</li>)}</ul>}
       {person.languages && <p className="member-languages">Speaks {person.languages}</p>}

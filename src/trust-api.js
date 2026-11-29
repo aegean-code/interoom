@@ -1,0 +1,30 @@
+export function trustError(error) {
+  if (error?.code === '42501') return 'You don’t have permission for this action. Check that you’re signed in with the right account.';
+  if (error?.code === '40001') return 'This item changed. Refresh to see its latest status before trying again.';
+  if (error?.code === '22023') return 'Check the fields and current status, then try again. Your school must be saved in your profile first.';
+  if (error?.code === 'P0001') return 'You’ve reached the request limit. Please try again later.';
+  return 'Couldn’t save or load this information. Check your connection and try again.';
+}
+
+export function createTrustApi(client) {
+  async function rpc(name, args) {
+    if (!client) throw new Error('Connection unavailable');
+    const { data, error } = await client.rpc(name, args);
+    if (error) throw error;
+    return data;
+  }
+  return {
+    status: () => rpc('student_verification_status'),
+    request: (website, explanation) => rpc('student_request_verification', { school_website: website.trim(), explanation: explanation.trim() }),
+    cancel: item => rpc('student_cancel_verification', { request_id: item.id, expected_version: item.version }),
+    queue: (kind, status, page) => rpc('trust_admin_queue', { queue_kind: kind, status_filter: status, page_number: page }),
+    review: (kind, item, decision, note) => rpc(kind === 'verification' ? 'student_review_verification' : 'trust_review_report', {
+      [kind === 'verification' ? 'request_id' : 'case_id']: item.id, expected_version: item.version, decision, review_note: note.trim(),
+    }),
+  };
+}
+
+export function schoolWebsite(value) {
+  try { const url = new URL(value); return url.protocol === 'https:' && !url.username && !url.password ? url.href : null; }
+  catch { return null; }
+}
