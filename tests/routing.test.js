@@ -42,3 +42,15 @@ test('globe country selections and filtered Members links survive reload', () =>
  assert.equal(currentRoute(new URL('https://www.interoom.org/?view=members&country=%C3%9F')).countryCode, undefined);
  assert.equal(currentRoute(new URL('https://www.interoom.org/?view=verification&country=KG')).countryCode, undefined);
 });
+
+test('city and school links keep their place and validate parent parameters', () => {
+  const location = new URL('https://www.interoom.org/');
+  const schoolName = 'Bishkek Language & Arts School';
+  for (const view of ['globe', 'members']) {
+    const url = roomUrl(null, view, location, true, null, null, 'KG', { cityId: 101, schoolName });
+    assert.deepEqual(currentRoute(new URL(url)), { roomId: null, view, countryCode: 'KG', cityId: 101, schoolName });
+  }
+  assert.deepEqual(currentRoute(new URL('?view=globe&city=101&school=School', location)), { roomId: null, view: 'globe' });
+  assert.deepEqual(currentRoute(new URL('?view=members&country=KG&city=2147483648&school=School', location)), { roomId: null, view: 'members', countryCode: 'KG' });
+  assert.deepEqual(currentRoute(new URL(roomUrl(null, 'members', location, true, null, null, null, { editProfile: true }))), { roomId: null, view: 'members', editProfile: true });
+});

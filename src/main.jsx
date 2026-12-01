@@ -464,11 +464,8 @@ function App() {
   const [profileError, setProfileError] = useState(false);
   const [profileLoading, setProfileLoading] = useState(true);
   const [profileRetry, setProfileRetry] = useState(0);
-  const [roomId, setRoomId] = useState(() => currentRoute(window.location).roomId);
-  const [view, setView] = useState(() => currentRoute(window.location).view);
-  const [conversationId, setConversationId] = useState(() => currentRoute(window.location).conversationId || null);
-  const [postId, setPostId] = useState(() => currentRoute(window.location).postId || null);
-  const [countryCode, setCountryCode] = useState(() => currentRoute(window.location).countryCode || null);
+  const [route, setRoute] = useState(() => currentRoute(window.location));
+  const { roomId, view, conversationId = null, postId = null, countryCode = null, cityId = null, schoolName = null, editProfile = false } = route;
   const [recovery, setRecovery] = useState(false);
   const [authMode, setAuthMode] = useState('login');
   const [authNotice, setAuthNotice] = useState('');
@@ -535,34 +532,32 @@ function App() {
     return () => { active = false; };
   }, [userId, profileRetry]);
 
-  function navigate(nextRoom, nextView = 'posts', nextConversation = null, nextPost = null, nextCountry = null) {
-    const destination = new URL(roomUrl(nextRoom, nextView, window.location, import.meta.env.VITE_ROOM_SUBDOMAINS === 'true', nextConversation, nextPost, nextCountry));
+  function navigate(nextRoom, nextView = 'posts', nextConversation = null, nextPost = null, nextCountry = null, place) {
+    const destination = new URL(roomUrl(nextRoom, nextView, window.location, import.meta.env.VITE_ROOM_SUBDOMAINS === 'true', nextConversation, nextPost, nextCountry, place));
     if (destination.origin !== window.location.origin) { window.location.assign(destination.href); return; }
     window.history.pushState(null, '', destination.href);
-    setRoomId(nextRoom);
-    setView(nextView);
-    setConversationId(nextConversation);
-    setPostId(nextPost);
-    setCountryCode(nextCountry);
+    setRoute({ ...currentRoute(destination), roomId: nextRoom, view: nextView });
     setQuery('');
     setMobile(false);
-    if (nextView === 'globe' || nextCountry) window.scrollTo(0, 0);
+    if (nextView === 'globe' || nextCountry || place?.editProfile) window.scrollTo(0, 0);
   }
 
-  function changeCountry(code) {
+  function changeGlobePlace(code, city, school) {
+    const url = roomUrl(null, 'globe', window.location, false, null, null, code, { cityId: city, schoolName: school });
+    if (url === window.location.href) return;
+    window.history.pushState(null, '', url);
+    setRoute(currentRoute(window.location));
+  }
+
+  function clearRouteParams(params) {
     const url = new URL(window.location.href);
-    if (code) url.searchParams.set('country', code);
-    else url.searchParams.delete('country');
+    for (const param of params) url.searchParams.delete(param);
     window.history.replaceState(null, '', url.href);
-    setCountryCode(code);
+    setRoute(currentRoute(url));
   }
 
   useEffect(() => {
-    const update = () => {
-      const route = currentRoute(window.location);
-      setRoomId(route.roomId); setView(route.view);
-      setConversationId(route.conversationId || null); setPostId(route.postId || null); setCountryCode(route.countryCode || null);
-    };
+    const update = () => setRoute(currentRoute(window.location));
     window.addEventListener('popstate', update);
     return () => window.removeEventListener('popstate', update);
   }, []);
@@ -619,7 +614,7 @@ function App() {
             <Search size={17} />
             <input type="search" aria-label="Search recent posts" placeholder="Search recent posts" value={query} onChange={event => {
               setQuery(event.target.value);
-              if (view === 'chat') { const url = roomUrl(roomId, 'posts', window.location, false); history.replaceState(null, '', url); setView('posts'); }
+              if (view === 'chat') { const url = roomUrl(roomId, 'posts', window.location, false); history.replaceState(null, '', url); setRoute({ roomId, view: 'posts' }); }
             }} />
           </label>}
           {admin && <span className="admin-label">Admin</span>}
@@ -632,9 +627,15 @@ function App() {
           {specialView ? <>
             {view === 'globe' ? (
               <Suspense fallback={<p className="state" role="status">Opening Student Globe…</p>}>
-                <GlobePage key={userId || 'guest'} eligible={canMessage} loading={profileLoading} selectedCode={countryCode} onSelect={changeCountry} signIn={requireProfile} openMembers={code => navigate(null, 'members', null, null, code)} />
+                <GlobePage key={userId || 'guest'} eligible={canMessage} loading={profileLoading} selectedCode={countryCode} selectedCityId={cityId} selectedSchoolName={schoolName} onSelect={changeGlobePlace} signIn={requireProfile} openMembers={(code, city, school) => navigate(null, 'members', null, null, code, { cityId: city, schoolName: school })} editProfile={() => navigate(null, 'members', null, null, null, { editProfile: true })} />
               </Suspense>
-            ) : view === 'verification' ? <StudentVerification key={`${userId}:${profile?.school}`} userId={userId} eligible={canMessage} signIn={requireProfile} editProfile={requireProfile} /> : view === 'members' ? <MembersPage key={userId || 'guest'} userId={userId} eligible={canMessage} signIn={requireProfile} countryCode={countryCode} clearCountry={() => changeCountry(null)} openConversation={id => navigate(null, 'messages', id)} /> : view === 'messages' ? <MessagesPage key={userId || 'guest'} userId={userId} eligible={canMessage} inbox={inbox} conversationId={conversationId} openConversation={id => navigate(null, 'messages', id)} signIn={requireProfile} /> : view === 'ambassadors' ? <AmbassadorDirectory member={member} signIn={requireProfile} /> : <AdminPanel userId={userId} member={member} admin={admin} roleError={roleError} refreshRole={() => setRoleRetry(v => v + 1)} signIn={requireProfile} onChanged={() => setProfileRetry(v => v + 1)} />}
+            ) : view === 'members' ? (
+              <MembersPage key={userId || 'guest'} userId={userId} eligible={canMessage} signIn={requireProfile}
+                countryCode={countryCode} cityId={cityId} schoolName={schoolName} startEditing={editProfile}
+                profileLocationKey={JSON.stringify([profile?.country, profile?.school])}
+                clearCountry={() => clearRouteParams(['country', 'city', 'school'])} clearProfileEdit={() => clearRouteParams(['edit'])}
+                openConversation={id => navigate(null, 'messages', id)} />
+            ) : view === 'verification' ? <StudentVerification key={`${userId}:${profile?.school}`} userId={userId} eligible={canMessage} signIn={requireProfile} editProfile={requireProfile} /> : view === 'messages' ? <MessagesPage key={userId || 'guest'} userId={userId} eligible={canMessage} inbox={inbox} conversationId={conversationId} openConversation={id => navigate(null, 'messages', id)} signIn={requireProfile} /> : view === 'ambassadors' ? <AmbassadorDirectory member={member} signIn={requireProfile} /> : <AdminPanel userId={userId} member={member} admin={admin} roleError={roleError} refreshRole={() => setRoleRetry(v => v + 1)} signIn={requireProfile} onChanged={() => setProfileRetry(v => v + 1)} />}
           </> : <>
           {!room ? <section className="welcome">
             <div className="welcome-copy"><span className="welcome-eyebrow">Different schools. A shared room.</span><h1>Welcome to<br /><em>Interoom.</em></h1><p>A place to talk about school, moving abroad, and the things your friends back home might not get.</p><div className="welcome-note"><span>New here? Start with a hello.</span><button className="text-button" onClick={() => navigate('general', 'chat')}>Go to General <ArrowRight size={14} /></button></div><button className="text-button welcome-globe-link" onClick={() => navigate(null, 'globe')}><Globe2 size={14} /> Explore the Student Globe</button></div>

@@ -4,6 +4,7 @@ import { supabase } from './community';
 import { messagingApi } from './messaging';
 import { createMembersApi, memberError } from './members-api';
 import { Avatar, AvatarEditor } from './avatar';
+import { GlobeProfile } from './globe-profile';
 import './members.css';
 import { StudentBadge } from './trust';
 
@@ -32,32 +33,46 @@ function ProfileDetails({ userId, initial, save, cancel, editBasic }) {
   </form>;
 }
 
-export function MembersPage({ userId, eligible, signIn, openConversation, countryCode = null, clearCountry, editBasic = signIn, api = membersApi, messageApi = messagingApi }) {
-  const [directory, setDirectory] = useState({ countryCode, section: 'discover', draft: '', query: '', page: 0 });
-  const [data, setData] = useState(null), [editing, setEditing] = useState(false), [pending, setPending] = useState(false), [error, setError] = useState('');
+export function MembersPage({
+  userId, eligible, signIn, openConversation, countryCode = null, cityId = null, schoolName = null, clearCountry,
+  startEditing = false, clearProfileEdit, profileLocationKey, editBasic = signIn, api = membersApi, messageApi = messagingApi,
+}) {
+  const placeKey = JSON.stringify([countryCode, cityId, schoolName]);
+  const [directory, setDirectory] = useState({ placeKey, section: 'discover', draft: '', query: '', page: 0 });
+  const [profileTab, setProfileTab] = useState(startEditing ? 'globe' : null);
+  const [profileLink, setProfileLink] = useState(startEditing);
+  const [data, setData] = useState(null), [pending, setPending] = useState(false), [error, setError] = useState('');
   const request = useRef(0), busy = useRef(false);
   const { section, draft, query, page } = directory;
-  if (directory.countryCode !== countryCode) {
-    setDirectory({ countryCode, section: countryCode ? 'discover' : section, draft: '', query: '', page: 0 });
+  if (directory.placeKey !== placeKey) {
+    setDirectory({ placeKey, section: countryCode ? 'discover' : section, draft: '', query: '', page: 0 });
     setError('');
   }
+  if (profileLink !== startEditing) {
+    setProfileLink(startEditing);
+    if (startEditing) setProfileTab('globe');
+  }
   const country = section === 'discover' ? countryCode : null;
-  const countryName = country ? countryNames.of(country) : null;
-  const key = JSON.stringify([userId, section, country, query, page]);
+  const city = country ? cityId : null;
+  const school = country ? schoolName : null;
+  const key = JSON.stringify([userId, section, country, city, school, query, page]);
   const refresh = useCallback(async () => {
     if (!eligible) return;
     const version = ++request.current;
     try {
-      const result = country ? await api.listCountry(country, query, page) : await api.list(query, section, page);
+      let result;
+      if (city || school) result = await api.listPlace(country, city, school, query, page);
+      else if (country) result = await api.listCountry(country, query, page);
+      else result = await api.list(query, section, page);
       if (version !== request.current) return;
       if (page > 0 && !result.items.length) {
         setDirectory(previous => ({ ...previous, page: Math.max(0, Math.ceil(result.total / 24) - 1) }));
         return;
       }
-      setData({ ...result, key });
+      setData({ ...result, key, placeKey });
     }
     catch (e) { if (version === request.current) setData({ key, loadError: memberError(e) }); }
-  }, [api, eligible, country, query, section, page, key]);
+  }, [api, eligible, country, city, school, query, section, page, key, placeKey]);
   const latestRefresh = useRef(refresh);
   useEffect(() => {
     latestRefresh.current = refresh;
@@ -70,8 +85,11 @@ export function MembersPage({ userId, eligible, signIn, openConversation, countr
     return () => { request.current++; stop(); clearInterval(timer); clearTimeout(debounce); window.removeEventListener('focus', recover); document.removeEventListener('visibilitychange', recover); };
   }, [api, userId, eligible, refresh]);
   const visible = data?.key === key ? data : null;
+  const place = data?.placeKey === placeKey ? data.place : null;
+  const countryName = country ? place?.country?.label || countryNames.of(country) : null;
+  const placeLabel = [countryName, city ? place?.city?.label || 'Selected city' : null, school].filter(Boolean).join(' · ');
   function changeSection(next) {
-    setDirectory({ countryCode, section: next, draft: '', query: '', page: 0 });
+    setDirectory({ placeKey, section: next, draft: '', query: '', page: 0 });
     setError('');
     if (countryCode && next !== 'discover') clearCountry();
   }
@@ -81,10 +99,21 @@ export function MembersPage({ userId, eligible, signIn, openConversation, countr
     try { await action(); await latestRefresh.current(); } catch (e) { setError(memberError(e)); }
     finally { busy.current = false; setPending(false); }
   }
-  const header = <div className="member-page-heading"><div className="page-intro"><span className="welcome-eyebrow">Different places. Familiar faces.</span><h1>Find your people.</h1><p>Meet fellow students, find shared interests, and keep in touch.</p></div>{eligible && <button className="account" disabled={!visible?.own} onClick={() => setEditing(!editing)}>My profile</button>}</div>;
+  function closeProfile() {
+    setProfileTab(null);
+    if (startEditing) clearProfileEdit?.();
+  }
+  const header = <div className="member-page-heading"><div className="page-intro"><span className="welcome-eyebrow">Different places. Familiar faces.</span><h1>Find your people.</h1><p>Meet fellow students, find shared interests, and keep in touch.</p></div>{eligible && <button className="account" aria-expanded={Boolean(profileTab)} disabled={!profileTab && !visible?.own} onClick={() => profileTab ? closeProfile() : setProfileTab('details')}>My profile</button>}</div>;
   if (!userId || !eligible) return <section>{header}<div className="join-state"><Users size={32} /><h2>Make a connection.</h2><p>Sign in with a verified account and complete your profile to meet other members.</p><button className="primary" onClick={signIn}>Sign in or complete profile</button></div></section>;
   return <section className="members-page">{header}
-    {editing && visible?.own && <ProfileDetails userId={userId} initial={visible.own} cancel={() => setEditing(false)} editBasic={editBasic} save={async values => { await api.save(values); setEditing(false); await latestRefresh.current(); }} />}
+    {profileTab && <div className="member-profile-edit">
+      <div className="view-switch member-profile-tabs" role="group" aria-label="Profile sections">
+        <button aria-pressed={profileTab === 'details'} onClick={() => setProfileTab('details')}>Profile details</button>
+        <button aria-pressed={profileTab === 'globe'} onClick={() => setProfileTab('globe')}>Student Globe</button>
+      </div>
+      {profileTab === 'globe' ? <GlobeProfile key={profileLocationKey} api={api} editBasic={editBasic} close={closeProfile} focusHeading={startEditing} /> :
+        visible?.own && <ProfileDetails userId={userId} initial={visible.own} cancel={closeProfile} editBasic={editBasic} save={async values => { await api.save(values); closeProfile(); await latestRefresh.current(); }} />}
+    </div>}
     <div className="members-toolbar"><div className="view-switch">{tabs.map(([value, label]) => <button key={value} aria-pressed={section === value} onClick={() => changeSection(value)}>{label}{value === 'requests' && visible?.incoming_count > 0 && <span className="unread-badge" aria-label={`${visible.incoming_count} incoming friend requests`}>{visible.incoming_count}</span>}{value === 'friends' && visible?.friends_count > 0 && <span className="member-count">{visible.friends_count}</span>}</button>)}</div>
       <form className="member-search-form" onSubmit={event => { event.preventDefault(); setDirectory(previous => ({ ...previous, query: draft.trim(), page: 0 })); }}>
         <label className="sr-only" htmlFor={`member-search-${userId}`}>Search members</label>
@@ -92,16 +121,16 @@ export function MembersPage({ userId, eligible, signIn, openConversation, countr
         <button className="icon-button" aria-label="Search members"><Search size={19} /></button>
       </form>
     </div>
-    {country && <button className="account member-country-filter" aria-label={`Clear country filter for ${countryName}`} onClick={clearCountry}>
-      <Globe2 size={15} aria-hidden="true" />{countryName}<X size={15} aria-hidden="true" />
+    {country && <button className="account member-country-filter" aria-label={`Clear ${city || school ? 'location' : 'country'} filter for ${placeLabel}`} onClick={clearCountry}>
+      <Globe2 size={15} aria-hidden="true" /><span>{placeLabel}</span><X size={15} aria-hidden="true" />
     </button>}
     {visible?.incoming_count > 0 && section !== 'requests' && <button className="member-request-banner" onClick={() => changeSection('requests')}><UserPlus size={18} /><span>You have {visible.incoming_count} friend {visible.incoming_count === 1 ? 'request' : 'requests'}.</span><span>View requests →</span></button>}
     {!visible && <p className="state" role="status">Finding members…</p>}
     {visible?.loadError && <p className="state" role="alert">{visible.loadError} <button className="text-button" onClick={refresh}>Try again</button></p>}
     {error && <p className="error" role="alert">{error}</p>}
     {visible?.items?.length === 0 && <div className="member-empty"><Users size={30} />
-      {country ? <><h2>{query ? `No matches for ${countryName}.` : `No members list ${countryName} yet.`}</h2>
-        <p>{query ? 'Try another name, school or interest.' : 'Clear the country filter to explore all discoverable members.'}</p></> :
+      {country ? <><h2>{city || school ? 'No members match this location.' : query ? `No matches for ${countryName}.` : `No members list ${countryName} yet.`}</h2>
+        <p>{query ? 'Try another name, school or interest.' : 'Clear the filter to explore all discoverable members.'}</p></> :
         <><h2>{query ? 'No matches yet.' : section === 'friends' ? 'Every friendship starts with hello.' : section === 'requests' ? 'No pending requests.' : 'More people will arrive soon.'}</h2><p>{query ? 'Try another name, school, country or interest.' : section === 'friends' ? 'Explore the community and send your first friend request.' : section === 'requests' ? 'Requests you send and receive will appear here.' : 'Come back soon to meet other members.'}</p></>}
       {section !== 'discover' && <button className="text-button" onClick={() => changeSection('discover')}>Discover members</button>}
     </div>}

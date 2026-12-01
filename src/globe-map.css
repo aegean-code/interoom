@@ -61,6 +61,13 @@
   transform: translateX(-50%);
 }
 
+.student-globe-city-label {
+  border: 1px solid #b9977d;
+  color: #753a27;
+  background: #fffcf3;
+  font-weight: 700;
+}
+
 @media (pointer: coarse) {
   .student-globe-map-controls button {
     width: 44px;
