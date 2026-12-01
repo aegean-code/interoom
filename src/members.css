@@ -6,6 +6,8 @@
 .member-search-form { display: flex; flex: 1; min-width: 230px; max-width: 380px; margin-left: auto; border: 1px solid var(--line); border-radius: 5px; background: var(--paper); }
 .member-search-form input { width: 100%; min-width: 0; background: none; border: 0; padding: 12px; color: inherit; font-size: 14px; }
 .member-search-form .icon-button { margin-right: 4px; }
+.members-page .member-country-filter { min-height: 40px; max-width: 100%; margin: -8px 0 18px; background: var(--accent-soft); border-color: #dcc5b3; color: #793221; }
+.member-country-filter span { min-width: 0; overflow-wrap: anywhere; text-align: left; }
 .member-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 18px; }
 .member-card { display: flex; flex-direction: column; min-width: 0; background: var(--paper); border: 1px solid var(--line); border-radius: 7px; padding: 23px; }
 .member-card header { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
@@ -30,11 +32,28 @@
 .member-request-banner { width: 100%; display: flex; gap: 12px; align-items: center; text-align: left; border: 1px solid #c8d1bf; border-radius: 5px; padding: 15px; background: #edf0e5; color: #263b32; margin: 0 0 24px; font-size: 13px; }
 .member-request-banner span:last-child { margin-left: auto; font-weight: 600; }
 .member-profile-form { background: var(--paper); border: 1px solid var(--line); border-radius: 7px; max-width: 640px; padding: 25px; margin: 0 0 30px; }
+.member-profile-edit { max-width: 640px; }
+.member-profile-tabs { margin-bottom: 12px; border-bottom: 1px solid var(--line); }
 .member-section-title { display: flex; align-items: center; justify-content: space-between; gap: 15px; }
 .member-section-title h2 { font-size: 20px; margin: 0; font-weight: 500; }
 .member-profile-form small { font-size: 11px; color: var(--muted); line-height: 1.6; }
 .member-profile-form label.member-setting { display: flex; gap: 10px; align-items: start; }
 .member-profile-form .member-setting input { width: 16px; height: 16px; margin: 1px 0 0; accent-color: var(--accent); flex-shrink: 0; }
 .member-setting small { display: block; margin-top: 5px; }
+.globe-profile { font-size: 13px; }
+.globe-profile .member-section-title { margin-bottom: 12px; }
+.globe-profile > p { line-height: 1.7; color: var(--muted); }
+.globe-profile > p.error { color: #a03548; }
+.globe-profile > .text-button { min-height: 36px; }
+.globe-city-options { display: grid; gap: 0; max-height: 238px; overflow: auto; margin: -10px 0 0; padding: 0; list-style: none; border: 1px solid var(--line); border-radius: 5px; }
+.globe-city-options li + li { border-top: 1px solid var(--line); }
+.globe-city-options button { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 44px; border: 0; padding: 10px 11px; overflow-wrap: anywhere; text-align: left; color: inherit; background: transparent; }
+.globe-city-options button:hover, .globe-city-options button:focus-visible { background: var(--accent-soft); }
+.globe-city-options button:focus-visible { outline-offset: -3px; }
+.globe-city-selection { display: flex; align-items: center; gap: 10px 16px; flex-wrap: wrap; padding: 10px 11px; background: #edf0e5; border-radius: 5px; overflow-wrap: anywhere; }
+.globe-profile-form .globe-school-setting { display: flex; align-items: start; gap: 10px; }
+.globe-profile-form .globe-school-setting input { flex-shrink: 0; width: 17px; height: 17px; margin: 1px 0 0; padding: 0; accent-color: var(--accent); }
+.globe-school-setting small { display: block; overflow-wrap: anywhere; }
+.globe-profile-status { margin: 0; color: var(--muted); }
 .member-pagination { display: flex; align-items: center; justify-content: center; gap: 18px; margin-top: 26px; font-size: 12px; }
 @media(max-width:700px) { .member-grid { grid-template-columns: 1fr; } .member-page-heading { flex-wrap: wrap; margin-bottom: 24px; gap: 0; } .member-search-form { max-width: none; margin: 0; } .member-profile-form { padding: 18px; } .member-profile-form input,.member-profile-form textarea { font-size: 16px; } .member-request-banner { flex-wrap: wrap; } }

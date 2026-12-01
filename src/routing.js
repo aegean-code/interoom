@@ -8,6 +8,18 @@ export const roomHosts = {
   'culture-exchange': 'culture',
 };
 export const rootDomain = 'interoom.org';
+const standaloneViews = ['ambassadors', 'admin', 'members', 'verification', 'globe'];
+const countryViews = ['members', 'globe'];
+
+function placeParams(country, city, school) {
+  if (!/^[a-zA-Z]{2}$/.test(country || '')) return {};
+  const countryCode = country.toUpperCase();
+  if (!/^[1-9]\d{0,9}$/.test(city || '') || Number(city) > 2_147_483_647) return { countryCode };
+  const cityId = Number(city);
+  const schoolName = school?.trim();
+  return { countryCode, cityId, ...(schoolName && [...schoolName].length <= 120 ? { schoolName } : {}) };
+}
+
 export function isInteroomHost(host) {
   return host === rootDomain || host === `www.${rootDomain}` ||
     Object.values(roomHosts).some(prefix => host === `${prefix}.${rootDomain}`);
@@ -17,16 +29,30 @@ export function currentRoute(location) {
   const query = new URLSearchParams(location.search);
   const requestedRoom = query.get('room');
   if (query.get('view') === 'messages') return { roomId: null, view: 'messages', conversationId: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(query.get('conversation') || '') ? query.get('conversation') : null };
-  if (['ambassadors', 'admin', 'members', 'verification'].includes(query.get('view'))) return { roomId: null, view: query.get('view') };
+  const view = query.get('view');
+  if (standaloneViews.includes(view)) {
+    return {
+      roomId: null, view,
+      ...(countryViews.includes(view) ? placeParams(query.get('country'), query.get('city'), query.get('school')) : {}),
+      ...(view === 'members' && query.get('edit') === 'profile' ? { editProfile: true } : {}),
+    };
+  }
   return {
     roomId: room || (Object.hasOwn(roomById, requestedRoom) ? requestedRoom : null),
     view: query.get('view') === 'chat' || (room && !query.has('view')) ? 'chat' : 'posts',
     ...(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(query.get('post') || '') ? { postId: query.get('post') } : {}),
   };
 }
-export function roomUrl(roomId, view, location, subdomainsEnabled, conversationId = null, postId = null) {
+export function roomUrl(roomId, view, location, subdomainsEnabled, conversationId = null, postId = null, countryCode = null, { cityId, schoolName, editProfile } = {}) {
   const params = new URLSearchParams();
-  if (['chat', 'ambassadors', 'admin', 'messages', 'members', 'verification'].includes(view)) params.set('view', view);
+  if (view === 'chat' || view === 'messages' || standaloneViews.includes(view)) params.set('view', view);
+  if (countryViews.includes(view)) {
+    const place = placeParams(countryCode, cityId, schoolName);
+    if (place.countryCode) params.set('country', place.countryCode);
+    if (place.cityId) params.set('city', place.cityId);
+    if (place.schoolName) params.set('school', place.schoolName);
+  }
+  if (view === 'members' && editProfile) params.set('edit', 'profile');
   if (view === 'messages' && conversationId) params.set('conversation', conversationId);
   if (view === 'posts' && postId) { params.set('view', 'posts'); params.set('post', postId); }
   const production = isInteroomHost(location.hostname) && subdomainsEnabled;

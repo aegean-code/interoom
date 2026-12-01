@@ -17,11 +17,22 @@ async function asUser(n, sql, args = []) {
 }
 const rpc = async (n, sql, args) => (await asUser(n, sql, args))[0]?.value;
 const directory = (n, search = '', section = 'discover', page = 0) => rpc(n, 'select public.social_directory($1,$2,$3) as value', [search, section, page]);
+const globeCountries = n => rpc(n, 'select public.social_globe_countries() as value');
+const countryDirectory = (n, code, search = '', page = 0) => rpc(n, 'select public.social_country_directory($1,$2,$3) as value', [code, search, page]);
+const globeProfile = n => rpc(n, 'select public.social_globe_profile() as value');
+const citySearch = (n, search) => rpc(n, 'select public.social_globe_city_search($1) as value', [search]);
+const globeSave = (n, city, school = false, expectedSchool = null) => rpc(n, 'select public.social_globe_save_profile($1,$2,$3) as value', [city, school, expectedSchool]);
+const globePlaces = (n, code) => rpc(n, 'select public.social_globe_places($1) as value', [code]);
+const globeDirectory = (n, code, city, school = null, search = '', page = 0) => rpc(n, 'select public.social_globe_directory($1,$2,$3,$4,$5) as value', [code, city, school, search, page]);
 const action = (n, peer, value) => rpc(n, 'select public.social_friend_action($1,$2) as value', [id(peer), value]);
 const save = (n, bio = '', interests = '', languages = '', discoverable = true, requests = true) => rpc(n, 'select public.social_save_profile($1,$2,$3,$4,$5) as value', [bio, interests, languages, discoverable, requests]);
 const inbox = n => rpc(n, 'select public.notice_inbox() as value');
 const block = (n, peer, value) => rpc(n, 'select public.dm_set_block($1,$2) as value', [id(peer), value]);
 const denies = fn => assert.rejects(fn, e => e.code === '42501');
+const invalid = fn => assert.rejects(fn, e => e.code === '22023');
+const istanbul = 1159151579;
+const ankara = 1159151255;
+const bishkek = 1159150813;
 
 before(async () => {
   await db.exec(`create role anon;create role authenticated;create schema auth;grant usage on schema auth to anon,authenticated;
@@ -34,6 +45,8 @@ before(async () => {
     await db.query('insert into auth.users(id,email,email_confirmed_at) values($1,$2,case when $3<>99 then now() end)', [id(n), `friend${n}@example.invalid`, n]);
     if (n !== 100) await db.query('insert into public.profiles(id,name,username,country,school) values($1,$2,$3,$4,$5)', [id(n), `Local member ${String(n).padStart(3, '0')}`, `friend_${n}`, 'Türkiye', 'Local School']);
   }
+  await db.query('update auth.users set is_anonymous=true where id=$1', [id(79)]);
+  await db.query('update auth.users set deleted_at=now() where id=$1', [id(80)]);
 });
 after(() => db.close());
 
@@ -155,10 +168,205 @@ test('message availability respects new-conversation privacy while keeping exist
   assert.equal((await directory(18, '@friend_17')).items[0].can_message, false);
 });
 
+test('globe counts and country results share member discovery permissions and normalize saved country aliases', async () => {
+  const countries = [
+    [71, 'Canada'], [72, '  UNITED\tSTATES  '], [73, 'USA'], [74, 'U.S.'],
+    [75, 'United States, Illinois'], [76, 'US'], [77, 'US'], [78, 'US'],
+    [79, 'US'], [80, 'US'], [81, ''], [82, 'CÔTE DʼIVOIRE'], [83, 'Ivory Coast'],
+    [84, 'TÜRKİYE'], [85, 'Turkey'], [86, 'United Kingdom'], [87, 'UK'],
+    [88, 'South Korea'], [89, 'KOR'], [90, 'Kyrgyz Republic'], [91, 'Kyrgyzstan'],
+    [99, 'US'],
+  ];
+  for (const [n, country] of countries) {
+    await db.query('update public.profiles set country=$1 where id=$2', [country, id(n)]);
+  }
+  await action(71, 76, 'request');
+  await action(76, 71, 'accept');
+  await save(76, '', '', '', false);
+  await block(71, 77, true);
+  await block(78, 71, true);
+
+  const counts = await globeCountries(71);
+  const byCode = new Map(counts.map(entry => [entry.code, entry]));
+  assert.deepEqual(byCode.get('US'), { code: 'US', label: 'United States', count: 3 });
+  assert.equal(byCode.get('CI').count, 2);
+  assert.equal(byCode.get('GB').count, 2);
+  assert.equal(byCode.get('KG').count, 2);
+  assert.equal(byCode.get('KR').count, 2);
+  assert.equal(byCode.has('CA'), false);
+  assert.equal(counts.every(entry => Object.keys(entry).length === 3), true);
+
+  const unitedStates = await countryDirectory(71, 'US');
+  assert.deepEqual(unitedStates.items.map(item => item.id), [id(72), id(73), id(74)]);
+  assert.equal(unitedStates.items[0].country, countries[1][1]);
+  assert.equal(unitedStates.total, byCode.get('US').count);
+  assert.equal(unitedStates.friends_count, 1);
+  assert.equal((await countryDirectory(71, 'US', '@friend_73')).items[0].id, id(73));
+  assert.equal((await directory(71, '', 'friends')).items[0].id, id(76));
+  assert.equal((await countryDirectory(71, 'CA')).total, 0);
+
+  const turkey = await countryDirectory(71, 'TR');
+  const turkeyNext = await countryDirectory(71, 'TR', '', 1);
+  assert.equal(turkey.total, byCode.get('TR').count);
+  assert.equal(new Set([...turkey.items, ...turkeyNext.items].map(item => item.id)).size, 48);
+  assert.equal((await countryDirectory(71, 'TR', '@friend_84')).items[0].id, id(84));
+  assert.equal((await countryDirectory(71, 'TR', '@friend_85')).items[0].id, id(85));
+
+  await asUser(72, 'update public.profiles set country=$1 where id=$2', ['Canada', id(72)]);
+  assert.equal((await countryDirectory(71, 'US')).total, 2);
+  assert.deepEqual((await globeCountries(71)).find(entry => entry.code === 'CA'), { code: 'CA', label: 'Canada', count: 1 });
+});
+
+test('student globe RPCs require an eligible member and keep their lookup and peer data private', async () => {
+  for (const n of [null, 79, 80, 99, 100]) {
+    await denies(() => globeCountries(n));
+    await denies(() => countryDirectory(n, 'TR'));
+  }
+  for (const code of [null, '', 'United States', 'US%']) {
+    await assert.rejects(() => countryDirectory(71, code), e => e.code === '22023');
+  }
+  await deniedGlobeAnon('select public.social_globe_countries()');
+  await deniedGlobeAnon("select public.social_country_directory('TR')");
+  for (const sql of [
+    'select * from interoom_private.social_globe_country_aliases',
+    'select * from interoom_private.social_member_peers(auth.uid())',
+    "select interoom_private.social_directory_result(auth.uid(), '', 'discover', 0, 'TR')",
+  ]) await denies(() => asUser(71, sql));
+
+  async function deniedGlobeAnon(sql) {
+    await db.exec('begin;set local role anon');
+    try { await denies(() => db.query(sql)); }
+    finally { await db.exec('rollback'); }
+  }
+});
+
+test('globe placement starts private, limits selection to the saved country, and resets after relevant profile changes', async () => {
+  const actor = 41;
+  assert.deepEqual(await globeProfile(actor), {
+    country: { code: 'TR', label: 'Türkiye' }, city: null, school: 'Local School', share_school: false,
+  });
+  const [match] = await citySearch(actor, '  iSTANBUL ');
+  assert.equal(match.id, istanbul);
+  assert.deepEqual(Object.keys(match).sort(), ['id', 'label', 'region']);
+  assert.deepEqual(await citySearch(actor, 'Bishkek'), []);
+  await invalid(() => citySearch(actor, 'x'.repeat(81)));
+  await invalid(() => globeSave(actor, bishkek));
+  await invalid(() => globeSave(actor, null, true));
+  await invalid(() => globeSave(actor, istanbul, null));
+
+  await assert.rejects(() => globeSave(actor, istanbul, true), e => e.code === '40001');
+  assert.equal((await globeSave(actor, istanbul, true, 'Local School')).share_school, true);
+  await asUser(actor, "update public.profiles set country='Turkey' where id=auth.uid()");
+  assert.equal((await globeProfile(actor)).share_school, true);
+  assert.equal((await globeProfile(actor)).city.id, istanbul);
+
+  await asUser(actor, "update public.profiles set school='Another School' where id=auth.uid()");
+  await assert.rejects(() => globeSave(actor, ankara, true, 'Local School'), e => e.code === '40001');
+  assert.equal((await globeProfile(actor)).share_school, false);
+  assert.equal((await globeProfile(actor)).city.id, istanbul);
+  assert.equal((await globeSave(actor, istanbul, true, 'Another School')).school, 'Another School');
+  await asUser(actor, "update public.profiles set school='' where id=auth.uid()");
+  await invalid(() => globeSave(actor, istanbul, true));
+
+  await asUser(actor, "update public.profiles set country='Kyrgyz Republic' where id=auth.uid()");
+  assert.equal((await globeProfile(actor)).city, null);
+  assert.equal((await citySearch(actor, 'Bishkek'))[0].id, bishkek);
+  assert.equal((await globeSave(actor, bishkek)).city.id, bishkek);
+  await asUser(actor, "update public.profiles set country='Turkey' where id=auth.uid()");
+  await asUser(actor, "update public.profiles set country='Kyrgyzstan' where id=auth.uid()");
+  assert.equal((await globeProfile(actor)).city, null);
+  await globeSave(actor, bishkek);
+  assert.equal((await globeSave(actor, null)).city, null);
+  await asUser(actor, "update public.profiles set country='Unmapped place' where id=auth.uid()");
+  assert.equal((await globeProfile(actor)).country, null);
+  assert.deepEqual(await citySearch(actor, ''), []);
+});
+
+test('country drill-down groups only discoverable shared cities and explicitly shared schools', async () => {
+  const schools = [
+    [43, 'Globe Academy'], [44, 'gLOBE  aCADEMY'], [45, 'Hidden Academy'], [46, 'Legacy School'],
+    [47, 'Blocked Academy'], [48, 'Blocked Academy'], [49, 'Undiscoverable Academy'], [51, 'Globe Academy Annex'],
+  ];
+  for (const [n, school] of schools) {
+    await asUser(n, 'update public.profiles set school=$1 where id=auth.uid()', [school]);
+  }
+  await db.query('insert into public.student_verifications(user_id,school) values($1,$2),($3,$4)', [
+    id(43), 'Globe Academy', id(45), 'Hidden Academy',
+  ]);
+  const savedSchools = new Map(schools);
+  for (const n of [42, 43, 44, 47, 48, 49, 51]) await globeSave(n, istanbul, true, savedSchools.get(n) ?? 'Local School');
+  await globeSave(45, istanbul);
+  await globeSave(50, ankara);
+  await block(42, 47, true);
+  await block(48, 42, true);
+  await save(49, '', '', '', false);
+
+  const places = await globePlaces(42, 'TR');
+  assert.deepEqual(places.map(({ id, count }) => [id, count]), [[istanbul, 4], [ankara, 1]]);
+  assert.ok(Math.abs(places[0].coordinates[0] - 29) < 0.2);
+  assert.ok(Math.abs(places[0].coordinates[1] - 41) < 0.2);
+  assert.deepEqual(places[0].schools, [{ count: 2, label: 'Globe Academy' }, { count: 1, label: 'Globe Academy Annex' }]);
+  assert.deepEqual(places[1].schools, []);
+  assert.deepEqual(await globePlaces(42, 'KG'), []);
+
+  const city = await globeDirectory(42, 'TR', istanbul);
+  assert.deepEqual(city.items.map(person => person.id), [id(43), id(44), id(45), id(51)]);
+  assert.deepEqual(city.place.country, { code: 'TR', label: 'Türkiye' });
+  assert.equal(city.place.city.id, istanbul);
+  assert.equal(city.items[0].verified_school, 'Globe Academy');
+  assert.equal(city.items[2].school, '');
+  assert.equal(city.items[2].verified_school, null);
+  assert.equal((await globeDirectory(42, 'TR', istanbul, null, 'Hidden Academy')).total, 0);
+  assert.equal((await directory(42, 'Hidden Academy')).items[0].verified_school, 'Hidden Academy');
+
+  const school = await globeDirectory(42, 'TR', istanbul, 'gLoBe academy');
+  assert.deepEqual(school.items.map(person => person.id), [id(43), id(44)]);
+  assert.equal((await globeDirectory(42, 'TR', istanbul, 'Globe Academy', '@friend_44')).total, 1);
+  assert.equal((await globeDirectory(42, 'TR', istanbul, 'Hidden Academy')).total, 0);
+  await invalid(() => globeDirectory(42, 'KG', istanbul));
+  await invalid(() => globeDirectory(42, 'TR', istanbul, ' '));
+
+  await asUser(43, "update public.profiles set school='New School' where id=auth.uid()");
+  assert.equal((await globePlaces(42, 'TR'))[0].count, 4);
+  assert.equal((await globeDirectory(42, 'TR', istanbul, 'Globe Academy')).total, 1);
+  assert.equal((await globeDirectory(42, 'TR', istanbul, 'New School')).total, 0);
+});
+
+test('city and school RPCs require eligible profiles and deny direct table access', async () => {
+  for (const n of [null, 79, 80, 99, 100]) {
+    await denies(() => globeProfile(n));
+    await denies(() => citySearch(n, ''));
+    await denies(() => globeSave(n, istanbul));
+    await denies(() => globePlaces(n, 'TR'));
+    await denies(() => globeDirectory(n, 'TR', istanbul));
+  }
+  for (const sql of [
+    'select * from interoom_private.social_globe_cities',
+    'select * from interoom_private.social_globe_selections',
+    'select * from interoom_private.social_globe_placements',
+    'select interoom_private.social_globe_profile_result(auth.uid())',
+  ]) await denies(() => asUser(42, sql));
+  for (const sql of [
+    'select public.social_globe_profile()',
+    'select public.social_globe_city_search()',
+    'select public.social_globe_save_profile(null,false)',
+    "select public.social_globe_places('TR')",
+    `select public.social_globe_directory('TR',${istanbul})`,
+  ]) {
+    await db.exec('begin;set local role anon');
+    try { await denies(() => db.query(sql)); }
+    finally { await db.exec('rollback'); }
+  }
+});
+
 test('client sends only permitted profile fields and preserves failed operations as failures', async () => {
-  let args; const api = createMembersApi({ rpc: async (name, value) => { args = value; return name === 'social_friend_action' ? { error: { code: '42501' } } : { data: null }; } });
+  let call; const api = createMembersApi({ rpc: async (name, value) => { call = { name, value }; return name === 'social_friend_action' ? { error: { code: '42501' } } : { data: null }; } });
   await api.save({ bio: 'hello', interests: '', languages: '', discoverable: true, allow_requests: true, user_id: 'forged' });
-  assert.equal('user_id' in args, false);
+  assert.equal('user_id' in call.value, false);
+  await api.countries();
+  assert.deepEqual(call, { name: 'social_globe_countries', value: undefined });
+  await api.listCountry('TR', 'school', 1);
+  assert.deepEqual(call, { name: 'social_country_directory', value: { country_code: 'TR', search_text: 'school', page_number: 1 } });
   await assert.rejects(() => api.act('peer', 'accept'));
   assert.equal(memberError({ message: 'secret database detail' }).includes('secret'), false);
   assert.equal(notificationLabel({ kind: 'friend_request', name: 'Student' }), 'Student sent you a friend request');

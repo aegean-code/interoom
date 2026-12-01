@@ -36,7 +36,8 @@ before(async () => {
     create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;create publication supabase_realtime;`);
   await db.exec(storageFixture);
   const dir = new URL('../supabase/migrations/',import.meta.url), files = (await readdir(dir)).filter(x=>x.endsWith('.sql')).sort();
-  for (const file of files.filter(x=>!x.includes('student_verification_moderation'))) await db.exec(await readFile(new URL(file,dir),'utf8'));
+  const trustMigration = files.findIndex(file=>file.includes('student_verification_moderation'));
+  for (const file of files.slice(0,trustMigration)) await db.exec(await readFile(new URL(file,dir),'utf8'));
   for(let n=1;n<=55;n++) {
     await db.query('insert into auth.users(id,email,email_confirmed_at) values($1,$2,case when $3=55 then null else now() end)',[id(n),`trust${n}@example.invalid`,n]);
     if(n!==54) await db.query('insert into public.profiles(id,name,school) values($1,$2,$3)',[id(n),`Test student ${n}`,'Local School']);
@@ -45,7 +46,7 @@ before(async () => {
   const legacy = await insert(3,'posts','Pre-existing reported post');
   await as(4,'insert into public.reports(target_kind,target_id,reason) values($1,$2,$3)',['post',legacy,'Existing report']);
   legacyReport = (await db.query('select id from public.reports where target_id=$1',[legacy])).rows[0].id;
-  for(const file of files.filter(x=>x.includes('student_verification_moderation'))) await db.exec(await readFile(new URL(file,dir),'utf8'));
+  for(const file of files.slice(trustMigration)) await db.exec(await readFile(new URL(file,dir),'utf8'));
 });
 after(()=>db.close());
 

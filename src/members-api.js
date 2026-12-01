@@ -14,6 +14,19 @@ export function createMembersApi(client) {
   }
   return {
     list: (search = '', section = 'discover', page = 0) => rpc('social_directory', { search_text: search, section, page_number: page }),
+    countries: () => rpc('social_globe_countries'),
+    places: country => rpc('social_globe_places', { country_code: country }),
+    listCountry: (country, search = '', page = 0) => rpc('social_country_directory', {
+      country_code: country, search_text: search, page_number: page,
+    }),
+    listPlace: (country, city, school, search = '', page = 0) => rpc('social_globe_directory', {
+      country_code: country, city_id: city, school_name: school, search_text: search, page_number: page,
+    }),
+    globeProfile: () => rpc('social_globe_profile'),
+    searchCities: search => rpc('social_globe_city_search', { search_text: search }),
+    saveGlobeProfile: (city, shareSchool, expectedSchool = null) => rpc('social_globe_save_profile', {
+      city_id: city, share_school: shareSchool, expected_school: shareSchool ? expectedSchool : null,
+    }),
     act: (peer, action) => rpc('social_friend_action', { peer_id: peer, action }),
     save: details => rpc('social_save_profile', {
       bio: details.bio, interests: details.interests, languages: details.languages,

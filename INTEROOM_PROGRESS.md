@@ -128,3 +128,19 @@ The migration `20261129141232_student_verification_moderation.sql` is applied to
 Validation: all 95 automated tests pass, including permission boundaries, self-approval denial, stale writes, school changes, revocation, privacy, quotas, report import, reversible hiding, dependent content and unread state, DM isolation and pagination. Build and whitespace checks pass; the existing bundle-size warning remains. Isolated browser checks passed request → admin approval → badge after refresh, hide → absence from community → restore, and a 390px layout with no horizontal overflow. Production rollout and live read-only checks are recorded in the release PR.
 
 Files: `src/trust*`, navigation/profile/badge integration, `supabase/migrations/*_student_verification_moderation.sql`, `tests/trust.test.js` and the isolated trust browser harness. Resend SMTP remains unfinished and is not changed by this release.
+
+## Student Globe (2026-12-01)
+
+Added a Student Globe entry from the homepage and navigation. The globe supports drag, touch, keyboard rotation, zoom and reset. Signed-in members with confirmed emails and completed profiles can search represented countries, select one on the globe or in the list, and open Members with an exact country filter. Country counts use saved profile countries and respect member discoverability and blocks. The lookup recognizes common spellings and country codes in existing profiles. Geographic outlines come from the bundled Natural Earth dataset.
+
+The globe lives in `src/student-globe.*` and `src/globe-map.*` and uses the existing Members, navigation and routing modules. Migration `20261201140028_student_globe.sql` adds guarded country counts and country-filtered directory RPCs. Apply it before deploying the frontend. Production rollout is pending.
+
+All 98 automated tests and the production build pass. Desktop and mobile Chromium checks exercised the sign-in gate, country counts and filtering against isolated PostgreSQL fixtures, map controls, touch gestures, search, browser Back and reload. The local fixtures use a substitute Auth and REST transport.
+
+### Cities and schools
+
+Select a country to see city pins, then select a city to browse its schools. The location panel includes search, breadcrumbs and links to Members filtered by city or school. The map uses geographic city centers and groups schools under each city. Members choose their optional city and school-sharing preference under Members → My profile → Student Globe. Existing discovery settings and blocks govern all three levels.
+
+Apply `20261201141147_student_globe_places.sql` and `20261201141148_student_globe_city_catalog.sql` after the original globe migration and before deploying the frontend. The catalog contains 7,282 cities from Natural Earth. Existing profiles gain city and school entries when members choose to share them. Production rollout is pending.
+
+All 102 automated tests and the production build pass. Desktop and 390px Chromium checks covered city pins, keyboard school selection, school visibility and filtering, Back and reload, and saving or removing a profile city against isolated SQL fixtures.
