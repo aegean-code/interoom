@@ -1,0 +1,69 @@
+.student-globe-map {
+  position: relative;
+  width: 100%;
+  max-width: 540px;
+  margin-inline: auto;
+}
+
+.student-globe-map canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  border-radius: 8px;
+  cursor: grab;
+  touch-action: none;
+}
+
+.student-globe-map canvas:focus-visible {
+  outline: 2px solid #a45b3e;
+  outline-offset: 1px;
+}
+
+.student-globe-map .student-globe-dragging { cursor: grabbing; }
+.student-globe-map .student-globe-country { cursor: pointer; }
+
+.student-globe-map-controls {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.student-globe-map-controls button {
+  display: grid;
+  place-items: center;
+  width: 35px;
+  height: 35px;
+  padding: 0;
+  border: 1px solid #cfc4ad;
+  border-radius: 5px;
+  color: #304b3e;
+  background: #fffcf3;
+}
+
+.student-globe-map-controls button:hover:not(:disabled) { background: #ece7d8; }
+
+.student-globe-tooltip {
+  position: absolute;
+  z-index: 1;
+  max-width: min(190px, calc(100% - 20px));
+  padding: 5px 9px;
+  border-radius: 4px;
+  color: #fffbed;
+  background: #304b3e;
+  font-size: 12px;
+  line-height: 1.3;
+  text-align: center;
+  pointer-events: none;
+  transform: translateX(-50%);
+}
+
+@media (pointer: coarse) {
+  .student-globe-map-controls button {
+    width: 44px;
+    height: 44px;
+  }
+}

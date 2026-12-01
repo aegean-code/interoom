@@ -6,6 +6,7 @@
 .member-search-form { display: flex; flex: 1; min-width: 230px; max-width: 380px; margin-left: auto; border: 1px solid var(--line); border-radius: 5px; background: var(--paper); }
 .member-search-form input { width: 100%; min-width: 0; background: none; border: 0; padding: 12px; color: inherit; font-size: 14px; }
 .member-search-form .icon-button { margin-right: 4px; }
+.member-country-filter { min-height: 40px; margin: -8px 0 18px; background: var(--accent-soft); border-color: #dcc5b3; color: #793221; }
 .member-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 18px; }
 .member-card { display: flex; flex-direction: column; min-width: 0; background: var(--paper); border: 1px solid var(--line); border-radius: 7px; padding: 23px; }
 .member-card header { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }

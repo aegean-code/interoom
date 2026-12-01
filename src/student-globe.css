@@ -1,0 +1,108 @@
+.student-globe-heading {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: end;
+  gap: 22px 40px;
+  margin-bottom: 28px;
+}
+.student-globe-heading h1 {
+  margin: 0 0 9px;
+  font: 400 clamp(38px, 4.7vw, 62px)/1.04 Georgia, 'Times New Roman', serif;
+  letter-spacing: -.045em;
+}
+.student-globe-heading p { margin: 0; color: #626a5b; font-size: 14px; line-height: 1.65; }
+.globe-counts { display: flex; flex-wrap: wrap; gap: 14px 24px; margin: 0; }
+.globe-counts div { display: grid; gap: 4px; border-left: 1px solid #d9cbbb; padding-left: 12px; }
+.globe-counts dt { font-size: 11px; color: #626a5b; }
+.globe-counts dd { grid-row: 1; margin: 0; font: 26px/1.05 Georgia, 'Times New Roman', serif; }
+.student-globe-layout { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(265px, 1fr); gap: 20px; align-items: start; }
+.globe-atlas {
+  position: relative;
+  margin: 0;
+  min-width: 0;
+  padding: 12px 12px 0;
+  border: 1px solid #ded3bf;
+  border-radius: 12px;
+  background-color: #f3eadb;
+  background-image:
+    linear-gradient(#a08c6910 1px, transparent 1px),
+    linear-gradient(90deg, #a08c6910 1px, transparent 1px),
+    radial-gradient(ellipse at 50% 45%, #fcf7ed 0%, transparent 77%);
+  background-size: 28px 28px, 28px 28px, 100% 100%;
+}
+.globe-atlas-caption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 8px 16px;
+  font-size: 12px;
+  color: #5f6455;
+}
+.globe-legend { display: inline-flex; align-items: center; gap: 7px; }
+.globe-legend i { width: 9px; height: 9px; border-radius: 50%; background: var(--accent); }
+.globe-country-panel {
+  min-width: 0;
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+}
+.globe-country-panel h2 { margin: 0 0 14px; font: 400 25px/1.15 Georgia, 'Times New Roman', serif; letter-spacing: -.02em; }
+.globe-country-heading { margin-bottom: 9px; }
+.globe-search {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  border: 1px solid #d9d5c9;
+  border-radius: 6px;
+  padding-left: 11px;
+  background: #f8f5ee;
+  color: #626a5b;
+}
+.globe-search:focus-within { outline: 2px solid #b36848; outline-offset: 2px; }
+.globe-search svg { flex-shrink: 0; }
+.globe-search input { border: 0; outline: 0; color: #263b32; background: transparent; width: 100%; min-width: 0; padding: 11px 9px 11px 0; font-size: 14px; }
+.globe-search input:focus-visible { outline: 0; }
+.globe-countries { margin: 0; padding: 0 3px; list-style: none; max-height: 286px; overflow-y: auto; scrollbar-width: thin; }
+.globe-countries li + li { border-top: 1px solid #eee9df; }
+.globe-countries button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: #263b32;
+  text-align: left;
+  font-size: 14px;
+}
+.globe-countries button:focus-visible { outline-offset: -2px; }
+.globe-countries button:hover, .globe-countries button[aria-pressed='true'] { background: #f3e6db; }
+.globe-countries button[aria-pressed='true'] { color: #873a27; font-weight: 700; }
+.globe-countries button span:first-child { overflow-wrap: anywhere; }
+.globe-countries button span:last-child { color: #626a5b; font-size: 12px; white-space: nowrap; }
+.globe-selection { margin-top: 14px; padding: 14px; border-radius: 7px; background: #f3e6db; }
+.globe-selection-heading { display: flex; justify-content: space-between; align-items: start; gap: 8px; margin-bottom: 12px; }
+.globe-selection-heading h3 { margin: 0 0 4px; font-size: 16px; }
+.globe-selection-heading p, .globe-no-results { margin: 0; font-size: 13px; color: #626a5b; }
+.globe-no-results { padding: 15px 0; }
+.globe-panel-state { margin: 0; padding: 7px 0; }
+.globe-panel-state > svg { display: block; margin: 0 0 13px; color: var(--accent); }
+.globe-panel-state p { margin: 0 0 18px; color: #626a5b; font-size: 14px; line-height: 1.65; }
+
+@media (max-width: 950px) and (min-width: 761px) {
+  .student-globe-layout { grid-template-columns: minmax(0, 1.3fr) minmax(225px, 1fr); gap: 14px; }
+}
+@media (max-width: 630px) {
+  .student-globe-layout { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .student-globe-heading { margin-bottom: 20px; }
+  .globe-country-panel { padding: 16px; }
+  .globe-atlas { padding: 6px 6px 0; }
+}

@@ -30,3 +30,15 @@ test('ambassador and admin pages survive reload and navigation from a room', () 
   assert.deepEqual(currentRoute(new URL(url)),{roomId:null,view});
  }
 });
+
+test('globe country selections and filtered Members links survive reload', () => {
+ const location = new URL('https://culture.interoom.org/');
+ for (const view of ['globe', 'members']) {
+  const url = roomUrl(null, view, location, true, null, null, 'KG');
+  assert.equal(url, `https://www.interoom.org/?view=${view}&country=KG`);
+  assert.deepEqual(currentRoute(new URL(url)), { roomId: null, view, countryCode: 'KG' });
+ }
+ assert.equal(currentRoute(new URL('https://www.interoom.org/?view=globe&country=kg')).countryCode, 'KG');
+ assert.equal(currentRoute(new URL('https://www.interoom.org/?view=members&country=%C3%9F')).countryCode, undefined);
+ assert.equal(currentRoute(new URL('https://www.interoom.org/?view=verification&country=KG')).countryCode, undefined);
+});

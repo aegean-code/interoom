@@ -14,6 +14,10 @@ export function createMembersApi(client) {
   }
   return {
     list: (search = '', section = 'discover', page = 0) => rpc('social_directory', { search_text: search, section, page_number: page }),
+    countries: () => rpc('social_globe_countries'),
+    listCountry: (country, search = '', page = 0) => rpc('social_country_directory', {
+      country_code: country, search_text: search, page_number: page,
+    }),
     act: (peer, action) => rpc('social_friend_action', { peer_id: peer, action }),
     save: details => rpc('social_save_profile', {
       bio: details.bio, interests: details.interests, languages: details.languages,

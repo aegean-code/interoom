@@ -1,7 +1,7 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
-  ArrowLeft, ArrowRight, ArrowUpRight, Compass, Flag, GraduationCap, Hash, Heart, ShieldCheck,
+  ArrowLeft, ArrowRight, ArrowUpRight, Compass, Flag, Globe2, GraduationCap, Hash, Heart, ShieldCheck,
   Mail, Menu, MessageCircle, Pause, Play, Plus, Search, Send, Trash2, Users, X,
 } from 'lucide-react';
 import {
@@ -19,6 +19,7 @@ import { Avatar, AvatarEditor, AvatarProvider } from './avatar';
 import { AdminPanel, StudentBadge, StudentVerification } from './trust';
 import './style.css';
 
+const GlobePage = lazy(() => import('./student-globe'));
 const timestamp = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 const kinds = { posts: 'post', replies: 'reply', messages: 'message' };
 
@@ -467,6 +468,7 @@ function App() {
   const [view, setView] = useState(() => currentRoute(window.location).view);
   const [conversationId, setConversationId] = useState(() => currentRoute(window.location).conversationId || null);
   const [postId, setPostId] = useState(() => currentRoute(window.location).postId || null);
+  const [countryCode, setCountryCode] = useState(() => currentRoute(window.location).countryCode || null);
   const [recovery, setRecovery] = useState(false);
   const [authMode, setAuthMode] = useState('login');
   const [authNotice, setAuthNotice] = useState('');
@@ -481,7 +483,7 @@ function App() {
   const userId = sessionUser?.id;
   const member = Boolean(userId);
   const room = roomById[roomId];
-  const specialView = ['ambassadors', 'admin', 'messages', 'members', 'verification'].includes(view);
+  const specialView = ['ambassadors', 'admin', 'messages', 'members', 'verification', 'globe'].includes(view);
   const canMessage = Boolean(userId && sessionUser?.email_confirmed_at && profile);
   const inbox = useMessaging(canMessage ? userId : null);
   const notifications = useNotifications(canMessage ? userId : null);
@@ -533,20 +535,34 @@ function App() {
     return () => { active = false; };
   }, [userId, profileRetry]);
 
-  function navigate(nextRoom, nextView = 'posts', nextConversation = null, nextPost = null) {
-    const destination = new URL(roomUrl(nextRoom, nextView, window.location, import.meta.env.VITE_ROOM_SUBDOMAINS === 'true', nextConversation, nextPost));
+  function navigate(nextRoom, nextView = 'posts', nextConversation = null, nextPost = null, nextCountry = null) {
+    const destination = new URL(roomUrl(nextRoom, nextView, window.location, import.meta.env.VITE_ROOM_SUBDOMAINS === 'true', nextConversation, nextPost, nextCountry));
     if (destination.origin !== window.location.origin) { window.location.assign(destination.href); return; }
     window.history.pushState(null, '', destination.href);
     setRoomId(nextRoom);
     setView(nextView);
     setConversationId(nextConversation);
     setPostId(nextPost);
+    setCountryCode(nextCountry);
     setQuery('');
     setMobile(false);
+    if (nextView === 'globe' || nextCountry) window.scrollTo(0, 0);
+  }
+
+  function changeCountry(code) {
+    const url = new URL(window.location.href);
+    if (code) url.searchParams.set('country', code);
+    else url.searchParams.delete('country');
+    window.history.replaceState(null, '', url.href);
+    setCountryCode(code);
   }
 
   useEffect(() => {
-    const update = () => { const route = currentRoute(window.location); setRoomId(route.roomId); setView(route.view); setConversationId(route.conversationId || null); setPostId(route.postId || null); };
+    const update = () => {
+      const route = currentRoute(window.location);
+      setRoomId(route.roomId); setView(route.view);
+      setConversationId(route.conversationId || null); setPostId(route.postId || null); setCountryCode(route.countryCode || null);
+    };
     window.addEventListener('popstate', update);
     return () => window.removeEventListener('popstate', update);
   }, []);
@@ -572,7 +588,7 @@ function App() {
 
   return (
     <AvatarProvider key={userId || 'guest'}><div className="app">
-      <a className="skip-link" href="#conversations">Skip to conversations</a>
+      <a className="skip-link" href={specialView ? '#main-content' : '#conversations'}>{specialView ? 'Skip to main content' : 'Skip to conversations'}</a>
       {mobile && <button className="mobile-backdrop" aria-label="Close navigation" onClick={() => setMobile(false)} />}
       <aside className={`sidebar ${mobile ? 'sidebar-open' : ''}`} aria-label="Community navigation">
         <button className="brand" onClick={() => navigate(null)}><span className="brand-icon"><MessageCircle size={21} /></span>interoom</button>
@@ -581,6 +597,7 @@ function App() {
           <button className={!room && !specialView ? 'current' : ''} aria-current={!room && !specialView ? 'page' : undefined} onClick={() => navigate(null)}><Compass size={18} /> All conversations</button>
           <button className={view === 'messages' ? 'current' : ''} aria-current={view === 'messages' ? 'page' : undefined} onClick={() => navigate(null, 'messages')}><MessageCircle size={18} /> Messages <UnreadBadge count={inbox.unread_count} /></button>
           <button className={view === 'members' ? 'current' : ''} aria-current={view === 'members' ? 'page' : undefined} onClick={() => navigate(null, 'members')}><Users size={18} /> Members</button>
+          <button className={view === 'globe' ? 'current' : ''} aria-current={view === 'globe' ? 'page' : undefined} onClick={() => navigate(null, 'globe')}><Globe2 size={18} /> Student Globe</button>
           <button className={view === 'ambassadors' ? 'current' : ''} aria-current={view === 'ambassadors' ? 'page' : undefined} onClick={() => navigate(null, 'ambassadors')}><GraduationCap size={18} /> Ambassadors</button>
           <button className={view === 'verification' ? 'current' : ''} aria-current={view === 'verification' ? 'page' : undefined} onClick={() => navigate(null, 'verification')}><ShieldCheck size={18} /> Student verification</button>
           {admin && <button className={view === 'admin' ? 'current' : ''} aria-current={view === 'admin' ? 'page' : undefined} onClick={() => navigate(null, 'admin')}><ShieldCheck size={18} /> Admin panel</button>}
@@ -611,12 +628,16 @@ function App() {
           <button className="account" onClick={requireProfile}>{profile && <Avatar name={profile.name} userId={userId} path={profile.avatar_path} />}{profile?.name || (userId ? 'Set up profile' : 'Sign in')}</button>
         </header>
 
-        <main className="content">
+        <main id="main-content" className="content" tabIndex={-1}>
           {specialView ? <>
-            {view === 'verification' ? <StudentVerification key={`${userId}:${profile?.school}`} userId={userId} eligible={canMessage} signIn={requireProfile} editProfile={requireProfile} /> : view === 'members' ? <MembersPage key={userId || 'guest'} userId={userId} eligible={canMessage} signIn={requireProfile} openConversation={id => navigate(null, 'messages', id)} /> : view === 'messages' ? <MessagesPage key={userId || 'guest'} userId={userId} eligible={canMessage} inbox={inbox} conversationId={conversationId} openConversation={id => navigate(null, 'messages', id)} signIn={requireProfile} /> : view === 'ambassadors' ? <AmbassadorDirectory member={member} signIn={requireProfile} /> : <AdminPanel userId={userId} member={member} admin={admin} roleError={roleError} refreshRole={() => setRoleRetry(v => v + 1)} signIn={requireProfile} onChanged={() => setProfileRetry(v => v + 1)} />}
+            {view === 'globe' ? (
+              <Suspense fallback={<p className="state" role="status">Opening Student Globe…</p>}>
+                <GlobePage key={userId || 'guest'} eligible={canMessage} loading={profileLoading} selectedCode={countryCode} onSelect={changeCountry} signIn={requireProfile} openMembers={code => navigate(null, 'members', null, null, code)} />
+              </Suspense>
+            ) : view === 'verification' ? <StudentVerification key={`${userId}:${profile?.school}`} userId={userId} eligible={canMessage} signIn={requireProfile} editProfile={requireProfile} /> : view === 'members' ? <MembersPage key={userId || 'guest'} userId={userId} eligible={canMessage} signIn={requireProfile} countryCode={countryCode} clearCountry={() => changeCountry(null)} openConversation={id => navigate(null, 'messages', id)} /> : view === 'messages' ? <MessagesPage key={userId || 'guest'} userId={userId} eligible={canMessage} inbox={inbox} conversationId={conversationId} openConversation={id => navigate(null, 'messages', id)} signIn={requireProfile} /> : view === 'ambassadors' ? <AmbassadorDirectory member={member} signIn={requireProfile} /> : <AdminPanel userId={userId} member={member} admin={admin} roleError={roleError} refreshRole={() => setRoleRetry(v => v + 1)} signIn={requireProfile} onChanged={() => setProfileRetry(v => v + 1)} />}
           </> : <>
           {!room ? <section className="welcome">
-            <div className="welcome-copy"><span className="welcome-eyebrow">Different schools. A shared room.</span><h1>Welcome to<br /><em>Interoom.</em></h1><p>A place to talk about school, moving abroad, and the things your friends back home might not get.</p><div className="welcome-note"><span>New here? Start with a hello.</span><button className="text-button" onClick={() => navigate('general', 'chat')}>Go to General <ArrowRight size={14} /></button></div></div>
+            <div className="welcome-copy"><span className="welcome-eyebrow">Different schools. A shared room.</span><h1>Welcome to<br /><em>Interoom.</em></h1><p>A place to talk about school, moving abroad, and the things your friends back home might not get.</p><div className="welcome-note"><span>New here? Start with a hello.</span><button className="text-button" onClick={() => navigate('general', 'chat')}>Go to General <ArrowRight size={14} /></button></div><button className="text-button welcome-globe-link" onClick={() => navigate(null, 'globe')}><Globe2 size={14} /> Explore the Student Globe</button></div>
             <OrbitalGlobe />
           </section> : <div className="page-intro">
             <button className="text-button back" onClick={() => navigate(null)}><ArrowLeft size={15} /> All conversations</button>
