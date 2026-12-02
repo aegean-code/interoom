@@ -176,3 +176,15 @@ Admins can manage approved domains and international-student eligibility criteri
 Changed `src/trust.jsx`, `src/trust-api.js`, `src/trust.css` and `tests/trust.test.js`. Additive migration `20261202100313_school_email_verification.sql` adds the private domain registry and proof fields to the existing private request table. The private proof fingerprint stays in the database, and the raw address stays in Supabase Auth. The domain registry starts empty. Isolated Chromium covered domain changes, application, eligibility approval and the badge at 390px. All 110 tests and the production build passed, including address-change and unauthorized-access checks.
 
 Students using a different school address can apply manually. A separate address challenge still needs a verified sender and a server-side email integration after the Resend rollout. The next community batch will add optional room memberships and private post bookmarks to existing rooms.
+
+Supabase applied `school_email_verification` as hosted version `20261202100830`. A read-only check confirmed the admin queue and registry work, ordinary users are denied, and private proof fingerprints stay out of responses. The hosted check did not add any domain entries or make verification decisions.
+
+## December roadmap — room memberships and saved posts (2026-12-02)
+
+Members can join or leave existing rooms from the room heading and save or unsave a post from its actions. The main feed adds Joined rooms and Saved filters. Saved is paginated and can retrieve older posts beyond the recent feed. Joining is optional. Existing posts and room chats remain accessible as before, and notification links still load the exact post. Hidden posts stay out of the saved feed.
+
+Changed `src/main.jsx`, `src/community.js`, `src/posts.js`, `src/style.css`, `tests/posts.test.js` and `tests/community-memberships-bookmarks.test.js`. Additive migration `20261202100816_community_memberships_bookmarks.sql` adds owner-only membership and bookmark tables. It does not create any memberships or bookmarks. All 115 tests and the production build passed. Isolated Chromium at 1280px and 390px covered joining and leaving, the Joined filter, saving and unsaving, older bookmarks, refresh, and exact-post links.
+
+Supabase applied `community_memberships_bookmarks` as hosted version `20261202101158`. The hosted check confirmed row security, denial of anonymous reads and denial of client-supplied owner IDs for both tables.
+
+Next community work includes server-side post search, trending, richer threads, scoped room moderation and additional topics. Later discovery, school communities, founding badges, language exchange, study groups and profile customization are still queued in roadmap order.

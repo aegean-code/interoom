@@ -77,3 +77,30 @@ test('notification links fetch their exact post instead of relying on the newest
   const posts = await loadPosts(client, 'general', 'current-user', 'older-post');
   assert.equal(posts[0].id, 'older-post'); assert.equal(requests.length, 2);
 });
+
+test('the joined feed filters room IDs on the server before limiting the feed', async () => {
+  const { client, requests } = fixture(url => {
+    assert.equal(url.searchParams.get('room_id'), 'in.(general,culture-exchange)');
+    assert.equal(url.searchParams.get('limit'), '60');
+    return Response.json([]);
+  });
+  assert.deepEqual(await loadPosts(client, null, 'current-user', null, { joinedRooms: [] }), []);
+  assert.equal(requests.length, 0);
+  await loadPosts(client, null, 'current-user', null, { joinedRooms: ['general', 'culture-exchange'] });
+  assert.equal(requests.length, 1);
+});
+
+test('saved posts use an inner bookmark relation and stable server pagination', async () => {
+  const { client } = fixture(url => {
+    if (url.pathname === '/rest/v1/posts') {
+      assert.ok(url.searchParams.get('select').includes('bookmark:post_bookmarks!inner(post_id)'));
+      assert.equal(url.searchParams.get('order'), 'created_at.desc,id.desc');
+      assert.equal(url.searchParams.get('offset'), '60');
+      assert.equal(url.searchParams.get('limit'), '61');
+      return Response.json([{ id: 'earlier-bookmark', replies: [], reactions: [] }]);
+    }
+    return Response.json([]);
+  });
+  const posts = await loadPosts(client, null, 'current-user', null, { savedPage: 1 });
+  assert.equal(posts[0].id, 'earlier-bookmark');
+});
