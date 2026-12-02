@@ -159,6 +159,114 @@ test('DM review exposes only reported snapshots, and cannot modify private messa
   assert.equal((await db.query('select status from interoom_private.dm_reports where id=$1',[cid])).rows[0].status,'reviewed');
 });
 
+const schoolCriteria = 'Confirm current enrollment in the international student program.';
+const schoolDomains = n => rpc(n,'select public.trust_school_email_domains(0) as value');
+const saveSchoolDomain = (n, domain, {version = null, active = true, criteria = schoolCriteria} = {}) =>
+  rpc(n,'select public.trust_save_school_email_domain($1,$2,$3,$4,$5) as value',[domain,'Local School',criteria,active,version]);
+const requestWithSchoolEmail = n => rpc(n,'select public.student_request_school_email_verification($1) as value',[
+  'I am currently enrolled in the international student program.',
+]);
+const approveSchoolEmail = (n, requestId, domainVersion, confirmed = true) =>
+  rpc(n,'select public.student_review_school_email_verification($1,$2,$3,$4,$5) as value',[
+    requestId,1,'Confirmed enrollment through the school.',confirmed,domainVersion,
+  ]);
+async function addSchoolMember(n, domain, {school = 'Local School', confirmed = true} = {}) {
+  const email = `school-member${n}@${domain}`;
+  await db.query('insert into auth.users(id,email,email_confirmed_at) values($1,$2,case when $3 then now() end)',[id(n),email,confirmed]);
+  await db.query('insert into public.profiles(id,name,school) values($1,$2,$3)',[id(n),`Test student ${n}`,school]);
+  return email;
+}
+
+test('school email domains are private, admin-managed and versioned',async()=>{
+  const domain = 'registry.example.invalid';
+  await denies(()=>schoolDomains(3));
+  await denies(()=>saveSchoolDomain(3,domain));
+  await denies(()=>as(1,'select * from interoom_private.school_email_domains'));
+  await invalid(()=>saveSchoolDomain(1,'*.registry.example.invalid'));
+  const added = await saveSchoolDomain(1,domain);
+  assert.equal(added.domain,domain);
+  assert.equal(added.eligibility_criteria,schoolCriteria);
+  assert.equal(added.active,true);
+  assert.ok((await schoolDomains(1)).items.some(item=>item.domain===domain));
+  await assert.rejects(()=>saveSchoolDomain(1,domain.toUpperCase()),e=>e.code==='23505');
+  const disabled = await saveSchoolDomain(1,domain,{version:added.version,active:false});
+  assert.equal(disabled.active,false);
+  assert.equal(disabled.version,added.version+1);
+  await stale(()=>saveSchoolDomain(1,domain,{version:added.version}));
+});
+
+test('school email requests require the confirmed account domain and saved school and remain private',async()=>{
+  const domain = 'students.example.invalid';
+  const approval = await saveSchoolDomain(1,domain);
+  const email = await addSchoolMember(56,domain);
+  await addSchoolMember(57,`sub.${domain}`);
+  await addSchoolMember(58,`${domain}.example.invalid`);
+  await addSchoolMember(59,domain,{school:'Other School'});
+  await addSchoolMember(60,domain,{confirmed:false});
+  for(const n of [57,58,59]) {
+    assert.equal((await status(n)).school_email_option,null);
+    await assert.rejects(()=>requestWithSchoolEmail(n));
+    assert.equal((await status(n)).request,null);
+  }
+  await denies(()=>requestWithSchoolEmail(60));
+  assert.deepEqual((await status(56)).school_email_option,{domain,eligibility_criteria:schoolCriteria});
+  const manual = await request(56);
+  await assert.rejects(()=>requestWithSchoolEmail(56));
+  await cancel(56,manual);
+  const rid = await requestWithSchoolEmail(56);
+  const own = await status(56);
+  assert.equal(own.request.status,'pending');
+  assert.equal(own.badge,null);
+  assert.equal(own.request.school_email_domain,domain);
+  assert.equal(own.request.school_email_fingerprint,undefined);
+  assert.ok(!JSON.stringify(own).includes(email));
+  assert.equal((await status(57)).request,null);
+  await invalid(()=>request(56));
+  const item = (await queue(1)).items.find(item=>item.id===rid);
+  assert.equal(item.school_email_domain,domain);
+  assert.ok(item.school_email_verified_at);
+  assert.equal(item.school_email_fingerprint,undefined);
+  assert.equal(item.school_email_eligibility_criteria,schoolCriteria);
+  assert.equal(item.school_email_domain_version,approval.version);
+  assert.equal(item.email,null);
+  await approveSchoolEmail(1,rid,approval.version);
+  assert.equal((await status(56)).badge.school,'Local School');
+});
+
+test('school email approval requires another admin, current evidence and an eligibility attestation',async()=>{
+  const domain = 'eligibility.example.invalid';
+  const initial = await saveSchoolDomain(1,domain);
+  const email = await addSchoolMember(61,domain);
+  await db.query('insert into interoom_private.admins(user_id) values($1)',[id(61)]);
+  const rid = await requestWithSchoolEmail(61);
+  await denies(()=>approveSchoolEmail(61,rid,initial.version));
+  await denies(()=>approveSchoolEmail(3,rid,initial.version));
+  await assert.rejects(()=>review(1,rid));
+  await assert.rejects(()=>approveSchoolEmail(1,rid,initial.version,false));
+
+  const disabled = await saveSchoolDomain(1,domain,{version:initial.version,active:false});
+  assert.equal((await queue(1)).items.find(item=>item.id===rid).school_email_domain_version,null);
+  await assert.rejects(()=>approveSchoolEmail(1,rid,disabled.version));
+  const active = await saveSchoolDomain(1,domain,{version:disabled.version,criteria:'Confirm current enrollment with the school registrar.'});
+  await assert.rejects(()=>approveSchoolEmail(1,rid,initial.version));
+  // Supabase can confirm a new address without changing email_confirmed_at.
+  await db.query('update auth.users set email=$2 where id=$1',[id(61),`new-address@${domain}`]);
+  assert.equal((await status(61)).school_email_option.domain,domain);
+  assert.equal((await queue(1)).items.find(item=>item.id===rid).school_email_domain_version,null);
+  await stale(()=>approveSchoolEmail(1,rid,active.version));
+  await db.query("update auth.users set email=$2,email_confirmed_at=email_confirmed_at+interval '1 second' where id=$1",[id(61),email]);
+  assert.equal((await queue(1)).items.find(item=>item.id===rid).school_email_domain_version,null);
+  await stale(()=>approveSchoolEmail(1,rid,active.version));
+  await db.query('update auth.users set email=$2 where id=$1',[id(61),'member61@personal.example.invalid']);
+  await assert.rejects(()=>approveSchoolEmail(1,rid,active.version));
+  assert.equal((await status(61)).badge,null);
+
+  await review(1,rid,'reject');
+  const manual = await request(61);
+  await review(1,manual);
+  assert.equal((await status(61)).badge.school,'Local School');
+});
+
 test('report rate limit and queue pagination are enforced',async()=>{
   for(let i=0;i<10;i++) await report(21,'post',await insert(22,'posts',`Reported fixture ${i}`));
   await assert.rejects(async()=>report(21,'post',await insert(22,'posts','Over limit')),e=>e.code==='P0001');
@@ -172,6 +280,12 @@ test('client sends versioned decisions and permits only HTTPS school links',asyn
   const calls=[];const api=createTrustApi({rpc:async(name,args)=>{calls.push({name,args});return{data:true,error:null};}});
   await api.review('verification',{id:'request',version:3},'approve',' checked ');
   assert.deepEqual(calls[0],{name:'student_review_verification',args:{request_id:'request',expected_version:3,decision:'approve',review_note:'checked'}});
+  const schoolRequest = { id: 'school-request', version: 2, school_email_domain: 'students.example.invalid', school_email_domain_version: 4 };
+  await api.review('verification',schoolRequest,'approve',' confirmed eligibility ',true);
+  assert.deepEqual(calls[1], {
+    name: 'student_review_school_email_verification',
+    args: { request_id: 'school-request', expected_version: 2, review_note: 'confirmed eligibility', criteria_confirmed: true, expected_domain_version: 4 },
+  });
   for(const value of ['javascript:alert(1)','https://user:pass@example.com','data:text/html,hello','http://example.com']) assert.equal(schoolWebsite(value),null);
   assert.equal(schoolWebsite('https://school.example/'),'https://school.example/');
   assert.match(trustError({code:'40001'}),/Refresh/);
