@@ -216,6 +216,19 @@ dialog::backdrop { background: #29242c66; }
   .page-intro h1 { font-size: 32px; }
   dialog { padding: 23px; }
 }
+@media (max-width: 480px) {
+  .topbar:has(.search):has(> .icon-button:not(.mobile-menu)) {
+    position: relative;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) repeat(3, auto);
+    row-gap: 8px;
+  }
+  .topbar:has(> .icon-button:not(.mobile-menu)) .search { grid-column: 2 / -1; max-width: none; margin: 0; }
+  .topbar:has(.search) > .icon-button:not(.mobile-menu) { grid-column: 3; }
+  .topbar:has(.search) > .notification-root { grid-column: 4; position: static; }
+  .topbar:has(.search) > .account { grid-column: 5; }
+  .topbar:has(.search) .notification-center { position: absolute; top: calc(100% + 8px); left: 15px; right: 15px; }
+}
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
   .globe-toggle { display: none; }

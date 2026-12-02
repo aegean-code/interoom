@@ -152,3 +152,9 @@ The hosted database lists all three Student Globe migrations as applied under ve
 Email rollout checks found no publicly resolvable Resend DKIM, SPF or feedback MX for `auth.interoom.org`. GoDaddy hosts the zone. The Resend domain dashboard requires sign-in to copy the provider's exact records. Once those records are published and Resend verifies the domain, configure a domain-restricted sending key in Supabase SMTP and use a designated test inbox for signup, resend and recovery. The updated `docs/auth-email-rollout.md` records the names and setup steps.
 
 Production public Auth settings show Google and email signup enabled and email confirmation required. The recovery and Google return pages responded successfully. All 19 focused Auth tests passed, including callback handling and cooldowns. Live delivery and successful email-link callbacks remain unverified. No production records, Auth settings, or migrations changed in this batch.
+
+## December roadmap — narrow-screen polish (2026-12-02)
+
+The signed-in header gives room search its own row on narrow screens. The menu, unread indicators and account control stay reachable, and the notification panel fits the viewport. Member tabs now use compact counts, and long handles and names wrap in member cards and private-message lists. Messaging rows show an inset keyboard focus outline.
+
+Changed `src/style.css`, `src/members.css` and `src/messaging.css` only in the app. The build and whitespace checks passed. Isolated Chromium checks verified 320px and 390px header layout, menu and notification controls, compact Members tabs, long names and keyboard focus in messaging, and inbox navigation. No production test records or schema changes. Next up is the admin analytics tab.
