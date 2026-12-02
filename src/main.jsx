@@ -481,10 +481,38 @@ function App() {
   const member = Boolean(userId);
   const room = roomById[roomId];
   const specialView = ['ambassadors', 'admin', 'messages', 'members', 'verification', 'globe'].includes(view);
+  const activityUserId = sessionUser?.email_confirmed_at && !sessionUser.is_anonymous ? userId : null;
   const canMessage = Boolean(userId && sessionUser?.email_confirmed_at && profile);
   const inbox = useMessaging(canMessage ? userId : null);
   const notifications = useNotifications(canMessage ? userId : null);
   const roomUnread = (id, tab) => notifications.rooms.filter(item => item.room_id === id && (!tab || item.view === tab)).reduce((sum, item) => sum + Number(item.unread_count), 0);
+
+  useEffect(() => {
+    if (!activityUserId || !supabase) return;
+    const controller = new AbortController();
+    let recordedDay;
+    let pending = false;
+    async function recordVisit() {
+      const day = new Date().toISOString().slice(0, 10);
+      if (document.hidden || pending || recordedDay === day) return;
+      pending = true;
+      try {
+        const { error } = await supabase.rpc('record_member_activity').abortSignal(controller.signal);
+        if (!error) recordedDay = day;
+      } catch { /* Retry on the next visit or when connectivity returns. */ }
+      finally { pending = false; }
+    }
+    recordVisit();
+    window.addEventListener('focus', recordVisit);
+    window.addEventListener('online', recordVisit);
+    document.addEventListener('visibilitychange', recordVisit);
+    return () => {
+      controller.abort();
+      window.removeEventListener('focus', recordVisit);
+      window.removeEventListener('online', recordVisit);
+      document.removeEventListener('visibilitychange', recordVisit);
+    };
+  }, [activityUserId]);
 
   useEffect(() => {
     let active = true;

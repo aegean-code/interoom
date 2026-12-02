@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { BadgeCheck, Flag, GraduationCap, ShieldCheck } from 'lucide-react';
 import { supabase } from './community';
 import { AmbassadorAdmin } from './ambassadors';
+import { AdminAnalytics } from './analytics';
 import { createTrustApi, schoolWebsite, trustError } from './trust-api';
 import './trust.css';
 
@@ -130,7 +131,7 @@ export function TrustAdmin({ kind, userId, api = trustApi }) {
 export function AdminPanel(props) {
   const [tab, setTab] = useState('users');
   if (!props.member || !props.admin) return <AmbassadorAdmin {...props} />;
-  return <><nav className="view-switch trust-tabs" aria-label="Admin sections">{[['users','Registered users'],['verification','Verification'],['report','Reports']].map(([value,label]) => <button key={value} aria-pressed={tab === value} onClick={() => setTab(value)}>{label}</button>)}</nav>
-    {tab === 'users' ? <AmbassadorAdmin {...props} /> : <TrustAdmin key={tab} kind={tab} userId={props.userId} />}
+  return <><nav className="view-switch trust-tabs" aria-label="Admin sections">{[['users','Registered users'],['verification','Verification'],['report','Reports'],['analytics','Analytics']].map(([value,label]) => <button key={value} aria-pressed={tab === value} onClick={() => setTab(value)}>{label}</button>)}</nav>
+    {tab === 'users' ? <AmbassadorAdmin {...props} /> : tab === 'analytics' ? <AdminAnalytics key={props.userId} /> : <TrustAdmin key={tab} kind={tab} userId={props.userId} />}
   </>;
 }
