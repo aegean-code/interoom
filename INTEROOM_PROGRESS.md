@@ -144,3 +144,11 @@ Select a country to see city pins, then select a city to browse its schools. The
 Apply `20261201141147_student_globe_places.sql` and `20261201141148_student_globe_city_catalog.sql` after the original globe migration and before deploying the frontend. The catalog contains 7,282 cities from Natural Earth. Existing profiles gain city and school entries when members choose to share them. Production rollout is pending.
 
 All 102 automated tests and the production build pass. Desktop and 390px Chromium checks covered city pins, keyboard school selection, school visibility and filtering, Back and reload, and saving or removing a profile city against isolated SQL fixtures.
+
+## December roadmap — email delivery blocked on DNS (2026-12-02)
+
+The hosted database lists all three Student Globe migrations as applied under versions `20261201190617`, `20261201190631` and `20261201190640`. The December roadmap keeps the current cream, forest-green and terracotta palette and supersedes the earlier navy/blue refresh idea.
+
+Email rollout checks found no publicly resolvable Resend DKIM, SPF or feedback MX for `auth.interoom.org`. GoDaddy hosts the zone. The Resend domain dashboard requires sign-in to copy the provider's exact records. Once those records are published and Resend verifies the domain, configure a domain-restricted sending key in Supabase SMTP and use a designated test inbox for signup, resend and recovery. The updated `docs/auth-email-rollout.md` records the names and setup steps.
+
+Production public Auth settings show Google and email signup enabled and email confirmation required. The recovery and Google return pages responded successfully. All 19 focused Auth tests passed, including callback handling and cooldowns. Live delivery and successful email-link callbacks remain unverified. No production records, Auth settings, or migrations changed in this batch.

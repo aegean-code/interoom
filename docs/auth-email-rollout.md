@@ -10,6 +10,10 @@ On 26 November 2026, Resend reported that all three required DNS records were mi
 
 On 26 November 2026, the owner configured Google's OAuth credentials in Supabase and the public Auth settings confirmed Google enabled. The exact production callback `https://www.interoom.org/?auth=google` is allowlisted. PR #4 was deployed as `f1725ac`. A production Google OAuth test authenticated the owner's existing account, preserved its profile and admin access, returned to `https://www.interoom.org/`, removed callback parameters, and remained signed in after a full page refresh. The new screen offers Google or email, with existing email login, registration and recovery behind the email choice. Resend email delivery is still unfinished.
 
+On 2 December 2026, public DNS still returned NXDOMAIN for the sending domain's DKIM (`resend._domainkey.auth.interoom.org`) and return path (`send.auth.interoom.org` TXT and MX). The `interoom.org` DNS zone uses GoDaddy nameservers. The Resend dashboard requires sign-in to view the current account-specific record values. Production Supabase public settings confirmed email signup and Google are enabled, with email confirmation required. Both production callback pages returned HTTP 200. No production settings changed and no live email was sent. All 19 focused Auth tests passed.
+
+In **Resend → Domains → auth.interoom.org**, use **Auto Configure** with GoDaddy if available, or copy the exact DKIM TXT, SPF TXT and feedback MX records from Resend into GoDaddy. In the `interoom.org` zone, the corresponding relative names are normally `resend._domainkey.auth` and `send.auth`. Confirm the names, values and MX priority against Resend before saving. Leave the website records and any existing mail records in place. Choose **Verify DNS Records** once the new records resolve publicly.
+
 ## Integration
 
 Use Resend as Supabase Auth's custom SMTP provider. Supabase continues to generate and verify confirmation and recovery links, maintain passwords and sessions, and enforce its existing access controls. Do not add a browser-side Resend SDK or an unauthenticated send-email endpoint.
@@ -56,7 +60,7 @@ Test new Google sign-in, returning sign-in, cancellation and callback expiry on 
 
 ## Verification and release gate
 
-Automated tests (`npm test`) use the installed Supabase SDK with a fake HTTP transport, so they send no real email and modify no production data. They cover request parameters and PKCE challenges for signup/reset/resend and Google OAuth, HTTP 429 propagation, concurrent/repeated submission suppression, cooldown persistence, safe error text, provider availability, failed initialization with an existing session, and callback cleanup. All 67 tests and the production build passed on 26 November 2026. Browser checks covered Google/email choices, email form and recovery navigation, cancelled Google callback handling, and the 390px mobile layout. Real email delivery and successful OAuth callbacks remain unverified.
+Automated tests (`npm test`) use the installed Supabase SDK with a fake HTTP transport, so they send no real email and modify no production data. They cover request parameters and PKCE challenges for signup/reset/resend and Google OAuth, HTTP 429 propagation, concurrent/repeated submission suppression, cooldown persistence, safe error text, provider availability, failed initialization with an existing session, and callback cleanup. All 67 tests and the production build passed on 26 November 2026. Browser checks covered Google/email choices, email form and recovery navigation, cancelled Google callback handling, and the 390px mobile layout. The production Google callback was verified after that rollout. Real verification and recovery email delivery and callbacks still require a designated test inbox.
 
 Before declaring the Resend email transport complete, carry out these checks with a designated test inbox/account (they do not block the separate Google/UI release):
 
@@ -76,6 +80,7 @@ If SMTP delivery fails, restore the previous email settings using the dashboard,
 
 - [Supabase custom SMTP](https://supabase.com/docs/guides/auth/auth-smtp)
 - [Resend SMTP with Supabase](https://resend.com/docs/send-with-supabase-smtp)
+- [Resend DNS setup for GoDaddy](https://resend.com/docs/knowledge-base/godaddy)
 - [Supabase Auth rate limits](https://supabase.com/docs/guides/auth/rate-limits)
 - [Supabase Auth errors](https://supabase.com/docs/guides/auth/debugging/error-codes)
 - [Supabase Google sign-in](https://supabase.com/docs/guides/auth/social-sign-in/auth-google)
