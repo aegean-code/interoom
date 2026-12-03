@@ -43,7 +43,9 @@
 .globe-atlas-meta span:first-child { font-weight: 700; }
 .globe-atlas-meta i { margin-inline: 3px; font-style: normal; }
 .globe-legend { display: inline-flex; align-items: center; gap: 7px; }
-.globe-legend i { width: 9px; height: 9px; border-radius: 50%; background: var(--accent); }
+.globe-legend i { width: 9px; height: 9px; border-radius: 50%; background: #9c4b31; }
+.globe-legend .globe-legend-campus { background: #345744; }
+.globe-legend .globe-legend-catalog { border: 1px solid #526555; background: #fff6e6; }
 .globe-country-panel {
   min-width: 0;
   padding: 22px;
