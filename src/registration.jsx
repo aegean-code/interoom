@@ -2,8 +2,7 @@ import React, { useEffect, useId, useRef, useState } from 'react';
 import isoCodes from 'i18n-iso-countries/codes.json';
 
 const regions = new Intl.DisplayNames(['en'], { type: 'region' });
-const countryOptions = [...isoCodes.map(([id]) => id), 'XK']
-  .map(id => ({ id, label: regions.of(id) }))
+const countryOptions = isoCodes.map(([id]) => ({ id, label: regions.of(id) }))
   .sort((a, b) => a.label.localeCompare(b.label));
 const emptySubmission = { name: '', kind: 'school', city: '', campus: '' };
 const invalidNames = new Set(['na', 'none', 'null', 'unknown', 'notspecified', 'notapplicable', 'noschool',
@@ -50,7 +49,12 @@ function SearchPicker({ title, options, selected, onChange, query, onQuery, disa
   const id = useId();
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
+  const resultsList = useRef(null);
   const visible = open && !disabled && options.length > 0;
+
+  useEffect(() => {
+    if (visible && active >= 0) resultsList.current?.children[active]?.scrollIntoView({ block: 'nearest' });
+  }, [active, visible]);
 
   function choose(option) {
     onChange(option);
@@ -82,7 +86,7 @@ function SearchPicker({ title, options, selected, onChange, query, onQuery, disa
           choose(options[active]);
         }
       }} />
-    <ul id={`${id}-results`} role="listbox" aria-label={title} hidden={!visible}>
+    <ul ref={resultsList} id={`${id}-results`} role="listbox" aria-label={title} hidden={!visible}>
       {options.map((option, index) => <li key={option.id} id={`${id}-option-${index}`} role="option"
         aria-selected={index === active}
         onPointerDown={event => { if (event.pointerType === 'mouse') event.preventDefault(); }}
@@ -162,6 +166,6 @@ export function RegistrationFields({ value, onChange, search, disabled }) {
     <label className="registration-share"><input type="checkbox" checked={shareCampus} onChange={e => onChange({ ...value, shareCampus: e.target.checked })} />
       Share my campus on the Student Globe
     </label>
-    <small>Campus sharing follows your Members discoverability setting.</small>
+    <small>Your school and country appear on your discoverable profile. Campus sharing also follows your discoverability setting.</small>
   </fieldset>;
 }

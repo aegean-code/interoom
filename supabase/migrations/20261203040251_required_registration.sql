@@ -1,5 +1,10 @@
 begin;
 
+-- Match the Kosovo entry already present in the frontend's country dataset.
+insert into interoom_private.social_globe_country_aliases (alias, code, label)
+values ('xk', 'XK', 'Kosovo'), ('xkk', 'XK', 'Kosovo'), ('kosovo', 'XK', 'Kosovo')
+on conflict (alias) do nothing;
+
 create table public.institutions (
   id uuid primary key default gen_random_uuid(),
   name text not null check (char_length(name) between 2 and 120),
@@ -69,6 +74,7 @@ create function interoom_private.registration_allowed() returns boolean
 language sql stable security definer set search_path = '' as $$
   select exists (select 1 from interoom_private.registration_exemptions where user_id = (select auth.uid()))
     or exists (select 1 from interoom_private.profile_institutions pi join auth.users u on u.id = pi.user_id
+      join public.profiles p on p.id = pi.user_id
       where pi.user_id = (select auth.uid()) and u.email_confirmed_at is not null
         and u.deleted_at is null and not coalesce(u.is_anonymous, false));
 $$;
