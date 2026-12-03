@@ -9,7 +9,7 @@ import '../../src/style.css';
 const migrations = import.meta.glob('../../supabase/migrations/*.sql', { query: '?raw', import: 'default', eager: true });
 const asset = '/node_modules/@electric-sql/pglite/dist/';
 document.getElementById('root').textContent = 'Starting isolated verification database…';
-const db = new PGlite({ dataDir:'idb://interoom-trust-qa-1', fsBundle:await (await fetch(asset+'pglite.data')).blob(), pgliteWasmModule:await WebAssembly.compile(await (await fetch(asset+'pglite.wasm')).arrayBuffer()), initdbWasmModule:await WebAssembly.compile(await (await fetch(asset+'initdb.wasm')).arrayBuffer()) });
+const db = new PGlite({ dataDir:'idb://interoom-trust-qa-2', fsBundle:await (await fetch(asset+'pglite.data')).blob(), pgliteWasmModule:await WebAssembly.compile(await (await fetch(asset+'pglite.wasm')).arrayBuffer()), initdbWasmModule:await WebAssembly.compile(await (await fetch(asset+'initdb.wasm')).arrayBuffer()) });
 await db.waitReady;
 const ids = ['70000000-0000-4000-8000-000000000001','70000000-0000-4000-8000-000000000002'];
 if (!(await db.query("select to_regclass('public.profiles') as exists")).rows[0].exists) {
@@ -17,7 +17,9 @@ if (!(await db.query("select to_regclass('public.profiles') as exists")).rows[0]
     create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz,created_at timestamptz default now(),deleted_at timestamptz,is_anonymous boolean default false);
     create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;create publication supabase_realtime;`);
   await db.exec(storageFixture);
-  for (const path of Object.keys(migrations).sort()) await db.exec(migrations[path]);
+  const files = Object.keys(migrations).sort();
+  const snapshot = files.findIndex(file => file.includes('required_registration'));
+  for (const path of files.slice(0, snapshot)) await db.exec(migrations[path]);
   for (let i=0;i<2;i++) {
     await db.query('insert into auth.users(id,email,email_confirmed_at) values($1,$2,now())',[ids[i],`localtrust${i}@example.invalid`]);
     await db.query('insert into public.profiles(id,name,school) values($1,$2,$3)',[ids[i],i?'Local student':'Local admin','Local school']);
@@ -28,6 +30,7 @@ if (!(await db.query("select to_regclass('public.profiles') as exists")).rows[0]
   await db.query("select set_config('request.jwt.claim.sub',$1,true)",[ids[0]]);
   await db.query('insert into public.reports(target_kind,target_id,reason) values($1,$2,$3)',['post',post,'Local report fixture for UI checks.']);
   await db.exec('commit');
+  for (const path of files.slice(snapshot)) await db.exec(migrations[path]);
 }
 let queue=Promise.resolve();
 function run(user,sql,args=[]) {

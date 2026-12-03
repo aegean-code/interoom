@@ -35,7 +35,7 @@ function ProfileDetails({ userId, initial, save, cancel, editBasic }) {
 
 export function MembersPage({
   userId, eligible, signIn, openConversation, countryCode = null, cityId = null, schoolName = null, clearCountry,
-  startEditing = false, clearProfileEdit, profileLocationKey, editBasic = signIn, api = membersApi, messageApi = messagingApi,
+  startEditing = false, clearProfileEdit, campus = null, profileLocationKey, editBasic = signIn, api = membersApi, messageApi = messagingApi,
 }) {
   const placeKey = JSON.stringify([countryCode, cityId, schoolName]);
   const [directory, setDirectory] = useState({ placeKey, section: 'discover', draft: '', query: '', page: 0 });
@@ -87,7 +87,9 @@ export function MembersPage({
   const visible = data?.key === key ? data : null;
   const place = data?.placeKey === placeKey ? data.place : null;
   const countryName = country ? place?.country?.label || countryNames.of(country) : null;
-  const placeLabel = [countryName, city ? place?.city?.label || 'Selected city' : null, school].filter(Boolean).join(' · ');
+  const placeLabel = [countryName, city ? place?.city?.label || 'Selected city' : null,
+    place?.campus?.name || (school && /^[a-f0-9-]{36}$/i.test(school) ? 'Selected campus' : school),
+    place?.campus?.label].filter(Boolean).join(' · ');
   function changeSection(next) {
     setDirectory({ placeKey, section: next, draft: '', query: '', page: 0 });
     setError('');
@@ -111,7 +113,7 @@ export function MembersPage({
         <button aria-pressed={profileTab === 'details'} onClick={() => setProfileTab('details')}>Profile details</button>
         <button aria-pressed={profileTab === 'globe'} onClick={() => setProfileTab('globe')}>Student Globe</button>
       </div>
-      {profileTab === 'globe' ? <GlobeProfile key={profileLocationKey} api={api} editBasic={editBasic} close={closeProfile} focusHeading={startEditing} /> :
+      {profileTab === 'globe' ? <GlobeProfile key={profileLocationKey} api={api} campus={campus} editBasic={editBasic} close={closeProfile} focusHeading={startEditing} /> :
         visible?.own && <ProfileDetails userId={userId} initial={visible.own} cancel={closeProfile} editBasic={editBasic} save={async values => { await api.save(values); closeProfile(); await latestRefresh.current(); }} />}
     </div>}
     <div className="members-toolbar"><div className="view-switch">{tabs.map(([value, label]) => <button key={value} aria-pressed={section === value} onClick={() => changeSection(value)}>{label}{value === 'requests' && visible?.incoming_count > 0 && <span className="unread-badge" aria-label={`${visible.incoming_count} incoming friend requests`}>{visible.incoming_count}</span>}{value === 'friends' && visible?.friends_count > 0 && <span className="member-count">{visible.friends_count}</span>}</button>)}</div>

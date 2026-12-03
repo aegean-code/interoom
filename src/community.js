@@ -58,3 +58,37 @@ export async function getAmbassadors(search = '', page = 0) {
   if (search.trim()) query = query.ilike('school', '%' + search.trim().replace(/[\\%_]/g, '\\$&') + '%');
   return data(await query.range(page * 40, page * 40 + 39));
 }
+
+export async function getRegistrationStatus() {
+  return data(await supabase.rpc('registration_status'));
+}
+
+export async function searchInstitutions(country, search) {
+  return data(await supabase.rpc('search_institutions', { country, search_text: search }));
+}
+
+export async function saveRegistration(id, profile, { countryCode, selected, submitted, shareCampus }) {
+  await data(await supabase.rpc('registration_save', {
+    display_name: profile.name,
+    next_username: profile.username,
+    country_code: countryCode,
+    institution_id: selected?.id ?? null,
+    institution_name: submitted?.name ?? null,
+    institution_kind: submitted?.kind ?? null,
+    institution_city: submitted?.city ?? null,
+    institution_campus: submitted?.campus ?? null,
+    share_campus: shareCampus,
+  }));
+  return Promise.all([getProfile(id), getRegistrationStatus()]);
+}
+
+
+export async function saveOptionalRegistration(id, profile) {
+  await data(await supabase.rpc('registration_save_optional', {
+    display_name: profile.name,
+    next_username: profile.username,
+    country_label: profile.country,
+    school_name: profile.school,
+  }));
+  return Promise.all([getProfile(id), getRegistrationStatus()]);
+}

@@ -295,3 +295,34 @@ dialog::backdrop { background: #29242c66; }
  .admin-label { display: none; }
  .ambassador-card { padding: 22px; }
 }
+
+.registration-fields {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  border: 0;
+  padding: 0;
+}
+.registration-fields > .text-button { justify-self: start; }
+.registration-fields .registration-share { display: flex; align-items: flex-start; gap: 8px; }
+.registration-share input { width: auto; margin: 3px 0 0; }
+.registration-picker { position: relative; display: grid; gap: 5px; }
+.registration-picker ul {
+  position: absolute;
+  z-index: 2;
+  top: 100%;
+  left: 0;
+  right: 0;
+  max-height: 145px;
+  overflow: auto;
+  list-style: none;
+  margin: 0;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--paper, #fffcf3);
+  box-shadow: 0 4px 12px #203b2b26;
+}
+.registration-picker li { padding: 7px 8px; cursor: pointer; font-size: .86rem; }
+.registration-picker li:hover, .registration-picker li[aria-selected="true"] { background: #e9eee3; }
