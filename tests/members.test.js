@@ -40,13 +40,16 @@ before(async () => {
     create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;create publication supabase_realtime;`);
   await db.exec(storageFixture);
   const dir = new URL('../supabase/migrations/', import.meta.url);
-  for (const file of (await readdir(dir)).filter(x => x.endsWith('.sql')).sort()) await db.exec(await readFile(new URL(file, dir), 'utf8'));
+  const files = (await readdir(dir)).filter(file => file.endsWith('.sql')).sort();
+  const registration = files.findIndex(file => file.includes('required_registration'));
+  for (const file of files.slice(0, registration)) await db.exec(await readFile(new URL(file, dir), 'utf8'));
   for (let n = 1; n <= 100; n++) {
     await db.query('insert into auth.users(id,email,email_confirmed_at) values($1,$2,case when $3<>99 then now() end)', [id(n), `friend${n}@example.invalid`, n]);
     if (n !== 100) await db.query('insert into public.profiles(id,name,username,country,school) values($1,$2,$3,$4,$5)', [id(n), `Local member ${String(n).padStart(3, '0')}`, `friend_${n}`, 'Türkiye', 'Local School']);
   }
   await db.query('update auth.users set is_anonymous=true where id=$1', [id(79)]);
   await db.query('update auth.users set deleted_at=now() where id=$1', [id(80)]);
+  for (const file of files.slice(registration)) await db.exec(await readFile(new URL(file, dir), 'utf8'));
 });
 after(() => db.close());
 

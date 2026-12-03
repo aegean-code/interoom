@@ -5,8 +5,8 @@ import {
   Mail, Menu, MessageCircle, Pause, Play, Plus, Search, Send, Trash2, Users, X,
 } from 'lucide-react';
 import {
-  addEntry, deleteEntry, getAdminStatus, getMessages, getPosts, getProfile, getReplies,
-  reportEntry, saveProfile, setReaction, supabase,
+  addEntry, deleteEntry, getAdminStatus, getMessages, getPosts, getProfile, getRegistrationStatus, getReplies,
+  reportEntry, saveOptionalRegistration, saveProfile, saveRegistration, searchInstitutions, setReaction, supabase,
 } from './community';
 import { roomById, rooms } from './rooms';
 import { currentRoute, roomUrl } from './routing';
@@ -17,6 +17,7 @@ import { NotificationBell, useNotifications, useRoomReadMarker } from './notific
 import { MembersPage } from './members';
 import { Avatar, AvatarEditor, AvatarProvider } from './avatar';
 import { AdminPanel, StudentBadge, StudentVerification } from './trust';
+import { RegistrationFields, registrationFields, validateRegistration } from './registration';
 import './style.css';
 
 const GlobePage = lazy(() => import('./student-globe'));
@@ -117,7 +118,7 @@ function Modal({ title, close, children }) {
   );
 }
 
-function AuthForm({ userId, profile, metadata, recovery, initialMode = 'login', initialNotice = '', onSaved, onSignOut }) {
+function AuthForm({ userId, profile, registration, metadata, recovery, initialMode = 'login', initialNotice = '', onSaved, onSignOut }) {
   const [mode, setMode] = useState(initialMode);
   const [emailSelected, setEmailSelected] = useState(!['login', 'signup'].includes(initialMode));
   const [email, setEmail] = useState('');
@@ -127,6 +128,10 @@ function AuthForm({ userId, profile, metadata, recovery, initialMode = 'login', 
   const [country, setCountry] = useState(profile?.country ?? metadata?.country ?? '');
   const [school, setSchool] = useState(profile?.school ?? metadata?.school ?? '');
   const [username, setUsername] = useState(profile?.username ?? '');
+  const [useInstitution, setUseInstitution] = useState(Boolean(registration?.institution));
+  const [institution, setInstitution] = useState(() => registrationFields(registration?.institution, metadata?.registration));
+  const structured = !recovery && (userId ? registration?.required || useInstitution : mode === 'signup');
+  const needsOnboarding = registration?.required && !registration.complete;
   const [sent, setSent] = useState('');
   const [linkError, setLinkError] = useState(initialNotice);
   const [cooldown, setCooldown] = useState(emailRequests.remainingSeconds);
@@ -170,11 +175,19 @@ function AuthForm({ userId, profile, metadata, recovery, initialMode = 'login', 
           onSaved(profile);
         } else if (userId) {
           const next = { name: name.trim(), country: country.trim(), school: school.trim(), username: username.trim().toLowerCase() || null };
-          onSaved(await saveProfile(userId, next, Boolean(profile)));
+          if (structured) {
+            const [savedProfile, status] = await saveRegistration(userId, next, validateRegistration(institution));
+            onSaved(savedProfile, status);
+          } else if (registration?.institution) {
+            const [savedProfile, status] = await saveOptionalRegistration(userId, next);
+            onSaved(savedProfile, status);
+          } else {
+            onSaved(await saveProfile(userId, next, Boolean(profile)));
+          }
         } else if (sendsEmail) {
           const result = await sendAuthEmail(supabase.auth, mode, {
             email, password, origin: window.location.origin,
-            profile: { name: name.trim(), country: country.trim(), school: school.trim() },
+            profile: mode === 'signup' ? { name: name.trim(), registration: validateRegistration(institution) } : undefined,
           });
           if (mode === 'reset') setSent('If an account exists for that email, you’ll receive a reset link. Check your inbox and spam folder. Open the newest email in this same browser.');
           else if (mode === 'verify') setSent('If that email has an unconfirmed account, you’ll receive a verification link. Check your inbox and spam folder. Open the newest email in this same browser.');
@@ -221,13 +234,17 @@ function AuthForm({ userId, profile, metadata, recovery, initialMode = 'login', 
     {!recovery && (userId || mode === 'signup') && <>
       <label>Display name<input required minLength={2} maxLength={40} autoComplete="nickname" value={name} onChange={e => setName(e.target.value)} /></label>
       {userId && <label>Username (optional)<input minLength={3} maxLength={24} pattern="[a-z][a-z0-9_]{2,23}" placeholder="your_username" autoCapitalize="none" value={username} onChange={e => setUsername(e.target.value.toLowerCase())} /><small>3–24 letters, numbers or underscores. Start with a letter.</small></label>}
-      <label>International school (optional)<input maxLength={120} value={school} onChange={e => setSchool(e.target.value)} /></label>
+      {structured ? <RegistrationFields value={institution} onChange={setInstitution} search={searchInstitutions} disabled={pending} /> : <>
+        <label>School or university (optional)<input maxLength={120} value={school} onChange={e => setSchool(e.target.value)} /></label>
+        <label>Country (optional)<input maxLength={60} value={country} onChange={e => setCountry(e.target.value)} /></label>
+      </>}
+      {userId && !registration?.required && !useInstitution && <button type="button" className="text-button" disabled={pending} onClick={() => setUseInstitution(true)}>Choose a campus from the institution list</button>}
+      {userId && !registration?.required && useInstitution && <button type="button" className="text-button" disabled={pending} onClick={() => setUseInstitution(false)}>Use optional profile fields</button>}
       <AmbassadorBadge appointment={profile?.ambassadors} /><StudentBadge verification={profile?.student_verifications} />
-      <label>Country (optional)<input maxLength={60} value={country} onChange={e => setCountry(e.target.value)} /></label>
     </>}
     {error && <p className="error" role="alert">{error}</p>}
     {sendsEmail && cooldown > 0 && <p>Another email request will be available in {cooldown}s. Delivery may take longer if the service is busy.</p>}
-    <div className="dialog-actions"><button className="primary" disabled={pending || (sendsEmail && cooldown > 0)}>{pending ? 'Please wait…' : recovery ? 'Save new password' : userId ? 'Save profile' : mode === 'signup' ? 'Create account' : mode === 'reset' ? 'Send reset link' : mode === 'verify' ? 'Resend verification email' : 'Sign in'}</button>
+    <div className="dialog-actions"><button className="primary" disabled={pending || (sendsEmail && cooldown > 0)}>{pending ? 'Please wait…' : recovery ? 'Save new password' : userId ? (needsOnboarding ? 'Finish registration' : 'Save profile') : mode === 'signup' ? 'Create account' : mode === 'reset' ? 'Send reset link' : mode === 'verify' ? 'Resend verification email' : 'Sign in'}</button>
     {userId ? <button type="button" className="text-button" disabled={pending} onClick={() => run(onSignOut)}>Sign out</button> :
       <>
         {mode !== 'reset' && <button type="button" className="text-button" disabled={pending} onClick={() => changeMode('reset')}>Forgot password?</button>}
@@ -462,6 +479,7 @@ function App() {
   const [sessionUser, setSessionUser] = useState(null);
   const [profile, setProfile] = useState(null);
   const [profileError, setProfileError] = useState(false);
+  const [registrationState, setRegistrationState] = useState(null);
   const [profileLoading, setProfileLoading] = useState(true);
   const [profileRetry, setProfileRetry] = useState(0);
   const [route, setRoute] = useState(() => currentRoute(window.location));
@@ -478,10 +496,12 @@ function App() {
   const [roleError, setRoleError] = useState(false);
   const [roleRetry, setRoleRetry] = useState(0);
   const userId = sessionUser?.id;
-  const member = Boolean(userId);
+  const registration = registrationState?.userId === userId ? registrationState?.status : null;
+  const member = Boolean(userId && registration?.complete);
+  const needsOnboarding = registration?.required && !registration.complete;
   const room = roomById[roomId];
   const specialView = ['ambassadors', 'admin', 'messages', 'members', 'verification', 'globe'].includes(view);
-  const canMessage = Boolean(userId && sessionUser?.email_confirmed_at && profile);
+  const canMessage = Boolean(member && sessionUser?.email_confirmed_at && profile);
   const inbox = useMessaging(canMessage ? userId : null);
   const notifications = useNotifications(canMessage ? userId : null);
   const roomUnread = (id, tab) => notifications.rooms.filter(item => item.room_id === id && (!tab || item.view === tab)).reduce((sum, item) => sum + Number(item.unread_count), 0);
@@ -489,11 +509,11 @@ function App() {
   useEffect(() => {
     let active = true;
     setAdmin(null); setRoleError(false);
-    const refresh = () => { if (userId) getAdminStatus().then(value => { if (active) { setAdmin(value); setRoleError(false); } }).catch(() => { if (active) { setAdmin(null); setRoleError(true); } }); };
+    const refresh = () => { if (member) getAdminStatus().then(value => { if (active) { setAdmin(value); setRoleError(false); } }).catch(() => { if (active) { setAdmin(null); setRoleError(true); } }); };
     refresh();
     window.addEventListener('focus', refresh);
     return () => { active = false; window.removeEventListener('focus', refresh); };
-  }, [userId, roleRetry]);
+  }, [member, userId, roleRetry]);
 
   useEffect(() => {
     if (!supabase) return;
@@ -522,10 +542,17 @@ function App() {
   useEffect(() => {
     let active = true;
     setProfile(null);
+    setRegistrationState(null);
     setProfileError(false);
     setProfileLoading(Boolean(userId));
     if (userId) {
-      getProfile(userId).then(next => { if (active) { setProfile(next); if (!next) setModal('auth'); } })
+      Promise.all([getProfile(userId), getRegistrationStatus()]).then(([next, status]) => {
+        if (!active) return;
+        if (!status) throw new Error('Registration status is unavailable');
+        setRegistrationState({ userId, status });
+        setProfile(next);
+        if (!next || !status.complete) setModal('auth');
+      })
         .catch(() => { if (active) setProfileError(true); })
         .finally(() => { if (active) setProfileLoading(false); });
     }
@@ -579,7 +606,7 @@ function App() {
     setNotice('');
   }
 
-  const actions = { profile, userId, requireProfile, onReport: setModal };
+  const actions = { profile: member ? profile : null, userId, requireProfile, onReport: setModal };
 
   return (
     <AvatarProvider key={userId || 'guest'}><div className="app">
@@ -620,11 +647,15 @@ function App() {
           {admin && <span className="admin-label">Admin</span>}
           {member && <button className="icon-button" aria-label={`Messages${inbox.unread_count ? `, ${inbox.unread_count} unread` : ''}`} onClick={() => navigate(null, 'messages')}><MessageCircle size={20} /><UnreadBadge count={inbox.unread_count} /></button>}
           {canMessage && <NotificationBell key={userId} notifications={notifications} onOpen={item => item.kind.startsWith('friend_') ? navigate(null, 'members') : item.kind === 'dm' ? navigate(null, 'messages', item.conversation_id) : navigate(item.room_id, 'posts', null, item.post_id)} />}
-          <button className="account" onClick={requireProfile}>{profile && <Avatar name={profile.name} userId={userId} path={profile.avatar_path} />}{profile?.name || (userId ? 'Set up profile' : 'Sign in')}</button>
+          <button className="account" onClick={requireProfile}>{profile && <Avatar name={profile.name} userId={userId} path={profile.avatar_path} />}{needsOnboarding ? 'Finish registration' : profile?.name || (userId ? 'Set up profile' : 'Sign in')}</button>
         </header>
 
         <main id="main-content" className="content" tabIndex={-1}>
-          {specialView ? <>
+          {userId && !member ? <section className="signin-state">
+            {profileError ? <><h2>Couldn’t load your profile</h2><button className="text-button" onClick={requireProfile}>Try again</button></>
+              : needsOnboarding ? <><h2>Finish registration</h2><p>Choose your school or university and country to join the community.</p><button className="primary" onClick={requireProfile}>Finish registration</button></>
+              : <p role="status">Loading your profile…</p>}
+          </section> : specialView ? <>
             {view === 'globe' ? (
               <Suspense fallback={<p className="state" role="status">Opening Student Globe…</p>}>
                 <GlobePage key={userId || 'guest'} eligible={canMessage} loading={profileLoading} selectedCode={countryCode} selectedCityId={cityId} selectedSchoolName={schoolName} onSelect={changeGlobePlace} signIn={requireProfile} openMembers={(code, city, school) => navigate(null, 'members', null, null, code, { cityId: city, schoolName: school })} editProfile={() => navigate(null, 'members', null, null, null, { editProfile: true })} />
@@ -683,8 +714,8 @@ function App() {
         </main>
       </div>
 
-      {modal === 'auth' && <Modal title={recovery ? 'Choose a new password' : profile ? 'Your profile' : supabase && !userId ? 'Sign in to Interoom' : 'Choose a display name'} close={() => { setModal(null); setAuthNotice(''); }}>
-        <AuthForm key={`${userId}:${Boolean(profile)}:${recovery}:${authMode}`} initialMode={authMode} initialNotice={authNotice} recovery={recovery} metadata={sessionUser?.user_metadata} userId={userId} profile={profile} onSaved={next => { setAuthNotice(''); setProfile(next); if (recovery) setNotice('Password updated. You’re signed in.'); setRecovery(false); setAuthMode('login'); const url = new URL(location.href); url.searchParams.delete('reset'); url.searchParams.delete('code'); history.replaceState(null, '', url.pathname + url.search); setModal(null); }} onSignOut={signOut} />
+      {modal === 'auth' && (!userId || registration || recovery) && <Modal title={recovery ? 'Choose a new password' : needsOnboarding ? 'Finish registration' : profile ? 'Your profile' : supabase && !userId ? 'Sign in to Interoom' : 'Choose a display name'} close={() => { setModal(null); setAuthNotice(''); }}>
+        <AuthForm key={`${userId}:${Boolean(profile)}:${recovery}:${authMode}`} initialMode={authMode} initialNotice={authNotice} recovery={recovery} metadata={sessionUser?.user_metadata} userId={userId} profile={profile} registration={registration} onSaved={(next, status) => { if (status) setRegistrationState({ userId, status }); setAuthNotice(''); setProfile(next); if (recovery) setNotice('Password updated. You’re signed in.'); setRecovery(false); setAuthMode('login'); const url = new URL(location.href); url.searchParams.delete('reset'); url.searchParams.delete('code'); history.replaceState(null, '', url.pathname + url.search); setModal(recovery && needsOnboarding ? 'auth' : null); }} onSignOut={signOut} />
       </Modal>}
       {modal === 'compose' && <Modal title="New post" close={() => setModal(null)}>
         <Compose selectedRoom={roomId} profile={profile} close={() => setModal(null)} onPosted={nextRoom => {
