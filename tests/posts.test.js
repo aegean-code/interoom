@@ -104,3 +104,13 @@ test('saved posts use an inner bookmark relation and stable server pagination', 
   const posts = await loadPosts(client, null, 'current-user', null, { savedPage: 1 });
   assert.equal(posts[0].id, 'earlier-bookmark');
 });
+
+test('the recent feed excludes campus rooms and the campus feed sorts pinned announcements first', async () => {
+  const { client, requests } = fixture(() => Response.json([]));
+  await loadPosts(client, null, 'current-user', null, { publicRoomsOnly: true });
+  await loadPosts(client, 'campus-private', 'current-user', null, { campus: true });
+  assert.equal(requests[0].searchParams.get('room_id'), 'not.like.campus-%');
+  assert.equal(requests[1].searchParams.get('room_id'), 'eq.campus-private');
+  assert.equal(requests[1].searchParams.get('order'), 'campus_pinned_at.desc.nullslast,created_at.desc');
+  assert.ok(requests[1].searchParams.get('select').includes('campus_pinned_at'));
+});

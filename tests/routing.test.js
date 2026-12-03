@@ -54,3 +54,13 @@ test('city and school links keep their place and validate parent parameters', ()
   assert.deepEqual(currentRoute(new URL('?view=members&country=KG&city=2147483648&school=School', location)), { roomId: null, view: 'members', countryCode: 'KG' });
   assert.deepEqual(currentRoute(new URL(roomUrl(null, 'members', location, true, null, null, null, { editProfile: true }))), { roomId: null, view: 'members', editProfile: true });
 });
+
+test('campus community links survive reload without allowing arbitrary room identifiers', () => {
+ const institutionId = '70000000-0000-4000-8000-000000000123';
+ const location = new URL('https://study.interoom.org/');
+ const url = roomUrl(null, 'campus', location, true, null, null, null, { institutionId });
+ assert.equal(url, `https://www.interoom.org/?view=campus&institution=${institutionId}`);
+ assert.deepEqual(currentRoute(new URL(url)), { roomId: null, view: 'campus', institutionId });
+ assert.deepEqual(currentRoute(new URL('?view=campus&institution=general', location)), { roomId: null, view: 'campus' });
+ assert.deepEqual(currentRoute(new URL(`?room=campus-${institutionId}`, 'https://www.interoom.org/')), { roomId: null, view: 'posts' });
+});

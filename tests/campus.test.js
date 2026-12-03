@@ -1,0 +1,168 @@
+import test, { after, before } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile, readdir } from 'node:fs/promises';
+import { PGlite } from '@electric-sql/pglite';
+import { storageFixture } from './helpers/storage.js';
+
+const db = new PGlite();
+const id = n => `87000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+let first, second, room, otherRoom, post, report;
+const denied = { code: '42501' };
+const stale = { code: '40001' };
+
+async function as(n, sql, args = [], role = 'authenticated') {
+  await db.exec(`begin; set local role ${role}`);
+  try {
+    await db.query("select set_config('request.jwt.claim.sub',$1,true)", [n ? id(n) : '']);
+    const result = await db.query(sql, args);
+    await db.exec('commit');
+    return result.rows;
+  } catch (error) {
+    await db.exec('rollback');
+    throw error;
+  }
+}
+const rpc = async (n, sql, args) => (await as(n, sql, args))[0]?.value;
+const directory = n => rpc(n, "select public.campus_directory(null,'',0) as value");
+const request = (n, target = room) => as(n, 'select public.campus_request_access($1)', [target]);
+const join = (n, target = room) => as(n, 'insert into public.room_memberships(room_id) values($1)', [target]);
+const reviewAccess = (n, target, version, action, space = room) => as(n,
+  'select public.campus_review_access($1,$2,$3,$4)', [space, id(target), version, action]);
+const selectPosts = n => as(n, 'select body from public.posts where room_id = $1', [room]);
+const enroll = (n, institution) => as(n,
+  "select public.registration_save($1,$2,'KG',$3,null,null,null,null,false)", [`Local student ${n}`, `campus_member_${n}`, institution]);
+const findInstitution = async name => (await as(null, "select id from public.search_institutions('KG',$1)", [name], 'anon'))[0].id;
+
+before(async () => {
+  await db.exec(`create role anon; create role authenticated; create schema auth; grant usage on schema auth to anon,authenticated;
+    create table auth.users(id uuid primary key, email text, email_confirmed_at timestamptz, created_at timestamptz default now(),
+      deleted_at timestamptz, is_anonymous boolean default false, raw_app_meta_data jsonb, raw_user_meta_data jsonb);
+    create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
+    create publication supabase_realtime;`);
+  await db.exec(storageFixture);
+  const root = new URL('../supabase/migrations/', import.meta.url);
+  const files = (await readdir(root)).filter(file => file.endsWith('.sql')).sort();
+  for (const file of files) await db.exec(await readFile(new URL(file, root), 'utf8'));
+
+  first = await findInstitution('Bishkek International School');
+  second = await findInstitution('American University');
+  room = `campus-${first}`;
+  otherRoom = `campus-${second}`;
+  for (let n = 1; n <= 9; n++) {
+    await db.query("insert into auth.users(id,email,email_confirmed_at) values($1,$2,now())", [id(n), `campus-${n}@example.invalid`]);
+    await enroll(n, n === 9 ? second : first);
+  }
+  await db.query('insert into interoom_private.admins(user_id) values($1)', [id(1)]);
+});
+after(() => db.close());
+
+test('only administrators enable communities, and the directory exposes public school information without membership lists', async () => {
+  const enable = (n, institution) => as(n, 'select public.campus_enable($1,$2)', [institution, 'Community information']);
+  await assert.rejects(() => enable(2, first), denied);
+  await enable(1, first);
+  await enable(1, first);
+  await enable(1, second);
+  const items = await directory(2);
+  assert.deepEqual(items.map(item => item.room_id), [room, otherRoom]);
+  assert.equal(items[0].linked, true);
+  assert.equal(items[0].joined, false);
+  assert.equal(items[0].application_status, null);
+  assert.equal(items[0].can_manage, false);
+  assert.deepEqual(await as(null, 'select id from public.rooms where id=$1', [room], 'anon'), []);
+  assert.deepEqual(await as(null, "select id from public.rooms where id='general'", [], 'anon'), [{ id: 'general' }]);
+  await assert.rejects(() => as(null, "select public.campus_directory(null,'',0)", [], 'anon'), denied);
+  await assert.rejects(() => as(2, 'select * from interoom_private.campus_applications'), denied);
+});
+
+test('a linked institution and existing badge require campus approval before joining or reading content', async () => {
+  await db.query("insert into public.student_verifications(user_id,school) values($1,'Bishkek International School')", [id(3)]);
+  await assert.rejects(() => join(3), denied);
+  await assert.rejects(() => request(9), denied);
+  await request(2);
+  await request(2);
+  await request(3);
+  await assert.rejects(() => join(2), denied);
+  await assert.rejects(() => reviewAccess(2, 3, 1, 'approve'), denied);
+  const queue = await rpc(1, 'select public.campus_applications($1,0) as value', [room]);
+  assert.equal(queue.length, 2);
+  assert.equal(queue.find(item => item.user_id === id(3)).verified_student, true);
+  assert.ok(!JSON.stringify(queue).includes('@example.invalid'));
+  await reviewAccess(1, 2, 1, 'approve');
+  await reviewAccess(1, 3, 1, 'approve');
+  await assert.rejects(() => reviewAccess(1, 3, 1, 'decline'), stale);
+  await join(2);
+  [post] = await as(2, "insert into public.posts(room_id,body) values($1,'Private discussion @campus_member_9') returning id", [room]);
+  await as(2, "insert into public.replies(post_id,body) values($1,'Private reply')", [post.id]);
+  assert.deepEqual(await selectPosts(3), [], 'approved accounts must join');
+  await join(3);
+  assert.equal((await selectPosts(3)).length, 1);
+  assert.deepEqual(await selectPosts(9), []);
+  assert.deepEqual(await as(9, 'select id from public.replies where post_id = $1', [post.id]), []);
+  await assert.rejects(() => as(9, "insert into public.replies(post_id,body) values($1,'Foreign reply')", [post.id]), denied);
+  await assert.rejects(() => as(9, "insert into public.reports(target_kind,target_id,reason) values('post',$1,'Foreign report')", [post.id]), denied);
+  await assert.rejects(() => as(2, "insert into public.messages(room_id,body) values($1,'Campus chat')", [room]), denied);
+  assert.equal((await db.query('select count(*)::int as n from public.room_activity where room_id=$1', [room])).rows[0].n, 0);
+  assert.equal((await db.query('select count(*)::int as n from public.notifications where post_id=$1', [post.id])).rows[0].n, 0);
+});
+
+test('campus membership directories respect discovery and blocks, and leaving preserves discussions', async () => {
+  for (const n of [4, 5, 6]) {
+    await request(n);
+    await reviewAccess(1, n, 1, 'approve');
+    await join(n);
+  }
+  const members = n => rpc(n, 'select public.campus_members($1,0) as value', [room]);
+  assert.deepEqual((await members(2)).map(item => item.id), [3, 4, 5, 6].map(id));
+  await as(3, "select public.social_save_profile('','','',false,true)");
+  assert.deepEqual((await members(2)).map(item => item.id), [4, 5, 6].map(id));
+  await as(2, 'select public.dm_set_block($1,true)', [id(4)]);
+  assert.deepEqual(await members(2), []);
+  await assert.rejects(() => members(9), denied);
+  await as(2, 'delete from public.room_memberships where room_id=$1', [room]);
+  assert.deepEqual(await selectPosts(2), []);
+  assert.equal((await selectPosts(4)).length, 1);
+  await join(2);
+  assert.equal((await selectPosts(2)).length, 1);
+});
+
+test('explicit ambassador assignments restrict pinning and report decisions to the assigned campus', async () => {
+  await as(1, "select public.set_school_ambassador($1,'Bishkek International School')", [id(2)]);
+  const pin = (n, target = room) => as(n, 'select public.campus_pin_post($1,$2,true)', [target, post.id]);
+  await assert.rejects(() => pin(2), denied);
+  await reviewAccess(1, 2, 2, 'assign_moderator');
+  await assert.rejects(() => reviewAccess(2, 3, 2, 'assign_moderator'), denied);
+  await assert.rejects(() => pin(2, otherRoom), denied);
+  await assert.rejects(() => as(3, 'update public.posts set campus_pinned_at=now() where id=$1', [post.id]), denied);
+  await pin(2);
+  assert.ok((await as(3, 'select campus_pinned_at from public.posts where id = $1', [post.id]))[0].campus_pinned_at);
+
+  await as(3, "insert into public.reports(target_kind,target_id,reason) values('post',$1,'Campus report test')", [post.id]);
+  await as(4, "insert into public.reports(target_kind,target_id,reason) values('reply',(select id from public.replies where post_id=$1),'Campus reply report')", [post.id]);
+  const reports = n => rpc(n, 'select public.campus_reports($1,0) as value', [room]);
+  await assert.rejects(() => reports(9), denied);
+  const queue = await reports(2);
+  assert.equal(queue.length, 2);
+  assert.equal(queue.every(item => !item.may_review && !Object.hasOwn(item, 'reporter_id')), true);
+  report = (await reports(1)).find(item => item.kind === 'post');
+  const decide = (n, item, action) => as(n,
+    "select public.trust_review_report($1,$2,$3,'Reviewed the reported fixture')", [item.id, item.version, action]);
+  await assert.rejects(() => decide(2, report, 'hide'), denied);
+
+  await as(1, "select public.set_school_ambassador($1,'Bishkek International School')", [id(4)]);
+  await reviewAccess(1, 4, 2, 'assign_moderator');
+  await decide(4, report, 'hide');
+  assert.deepEqual(await selectPosts(3), []);
+  await decide(4, { ...report, version: report.version + 1 }, 'restore');
+  assert.equal((await selectPosts(3)).length, 1);
+  await as(1, 'select public.set_school_ambassador($1,null)', [id(2)]);
+  await assert.rejects(() => pin(2), denied);
+});
+
+test('changing the linked institution revokes existing private access and cannot reactivate it on return', async () => {
+  await enroll(3, second);
+  assert.deepEqual(await selectPosts(3), []);
+  await enroll(3, first);
+  assert.deepEqual(await selectPosts(3), []);
+  assert.equal((await directory(3)).find(item => item.room_id === room).application_status, 'revoked');
+  assert.equal((await db.query('select body from public.posts where id=$1', [post.id])).rows[0].body, 'Private discussion @campus_member_9');
+});

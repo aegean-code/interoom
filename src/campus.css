@@ -1,0 +1,11 @@
+.campus-page { max-width: 850px; }
+.campus-page .page-intro { overflow-wrap: anywhere; }
+.campus-page .member-search-form { margin-bottom: 18px; }
+.campus-tabs { margin-bottom: 20px; }
+.campus-member { display: flex; align-items: center; gap: 12px; overflow-wrap: anywhere; }
+.campus-member small { display: block; color: var(--muted); }
+.campus-page .trust-card h3 { margin: 0; font-size: 16px; overflow-wrap: anywhere; }
+.campus-discussion-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-bottom: 16px; }
+.campus-discussion-header h2 { margin: 0; }
+.campus-page .post-actions { flex-wrap: wrap; gap: 8px 16px; }
+.campus-pinned-label { display: inline-flex; gap: 5px; align-items: center; color: var(--accent); font-size: 12px; font-weight: 700; }

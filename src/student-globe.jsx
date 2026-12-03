@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowRight, ChevronRight, Globe2, GraduationCap, MapPin, Search } from 'lucide-react';
 import { GlobeMap } from './globe-map';
 import { membersApi } from './members';
+import { campusApi } from './campus-api';
 import './student-globe.css';
 
 const noPlaces = [];
@@ -86,7 +87,7 @@ function PlaceList({ title, places, Icon, choose }) {
   </>;
 }
 
-function PlacePanel({ countries, placeData, country, city, schools, school, cluster, clearCluster, onSelect, openMembers, heading }) {
+function PlacePanel({ countries, placeData, country, city, schools, school, cluster, clearCluster, onSelect, openMembers, openCommunity, heading }) {
   const cities = placeData.data?.items;
   const selected = school || city || country;
   const title = city ? 'Schools and universities' : country ? 'Cities' : 'Countries';
@@ -140,15 +141,16 @@ function PlacePanel({ countries, placeData, country, city, schools, school, clus
         )}
       </>}
 
-    {selected?.count > 0 && <div className="globe-panel-actions">
-      <button className="primary" type="button" onClick={() => openMembers(country.code, city?.id, schoolFilter(school))}>
+    {(openCommunity || selected?.count > 0) && <div className="globe-panel-actions">
+      {openCommunity && <button className="account" type="button" onClick={openCommunity}>Open Campus community <ArrowRight size={16} /></button>}
+      {selected?.count > 0 && <button className="primary" type="button" onClick={() => openMembers(country.code, city?.id, schoolFilter(school))}>
         {school ? 'Browse students at this institution' : city ? 'Browse students in this city' : 'Browse students in this country'} <ArrowRight size={16} />
-      </button>
+      </button>}
     </div>}
   </>;
 }
 
-export default function GlobePage({ eligible, loading, selectedCode, selectedCityId, selectedSchoolName, onSelect, signIn, openMembers, editProfile, api = membersApi }) {
+export default function GlobePage({ eligible, loading, selectedCode, selectedCityId, selectedSchoolName, onSelect, signIn, openMembers, openCampus, editProfile, api = membersApi }) {
   const loadCountries = useCallback(() => api.countries(), [api]);
   const countryData = useGlobeData(eligible ? loadCountries : null);
   const countries = countryData.data?.items ?? noPlaces;
@@ -161,6 +163,9 @@ export default function GlobePage({ eligible, loading, selectedCode, selectedCit
   const campuses = city?.campuses ?? city?.schools.filter(item => item.id && item.coordinates) ?? noPlaces;
   const schools = city ? [...campuses, ...city.schools.filter(item => !item.id)] : noPlaces;
   const school = selectedSchoolName && schools.find(place => schoolKey(schoolFilter(place)) === schoolKey(selectedSchoolName));
+  const schoolId = school?.id;
+  const loadCommunity = useCallback(() => campusApi.directory(schoolId), [schoolId]);
+  const community = useGlobeData(eligible && openCampus && schoolId ? loadCommunity : null).data?.items?.[0];
   const [cluster, setCluster] = useState(null);
   const currentCluster = cluster?.city === city?.id ? cluster?.ids : null;
   const total = countries.reduce((sum, place) => sum + place.count, 0);
@@ -233,7 +238,7 @@ export default function GlobePage({ eligible, loading, selectedCode, selectedCit
           </PanelState>
         ) : (
           <PlacePanel countries={countries} placeData={placeData} country={country} city={city} schools={schools} school={school}
-            heading={heading} onSelect={select} openMembers={openMembers}
+            heading={heading} onSelect={select} openMembers={openMembers} openCommunity={community && (() => openCampus(community.institution_id))}
             cluster={currentCluster} clearCluster={() => setCluster(null)} />
         )}
       </div>
