@@ -106,3 +106,60 @@ test('listed entries are searchable, missing entries are reviewed privately, and
   assert.equal((await status(4)).complete, true);
   assert.equal((await db.query('select count(*)::int as n from public.profiles where id=$1',[user(4)])).rows[0].n, 1);
 });
+
+test('verified campus dots aggregate exact coordinates and school filters enforce the same privacy threshold', async () => {
+  const [campus] = await as(null, "select * from public.search_institutions('KG','Bishkek International School')");
+  const [nearby] = await as(null, "select * from public.search_institutions('KG','American University')");
+  await save(3, { id: campus.id, share: false });
+  for (let n = 6; n <= 13; n++) await addIdentity(n, 'google');
+  for (const n of [6, 7, 8, 9]) await save(n, { id: campus.id, share: n !== 9 });
+  for (const n of [10, 11]) await save(n, { id: nearby.id, share: true });
+  for (const n of [12, 13]) await save(n, { name: 'Pending Local University', share: true });
+
+  const places = () => rpc(1, "select public.social_globe_places('KG') as value");
+  const directory = school => rpc(1, "select public.social_globe_directory('KG',1159150813,$1) as value", [school]);
+  const [bishkek] = await places();
+  assert.equal(bishkek.count, 5);
+  assert.deepEqual(bishkek.schools, [{
+    id: campus.id, label: campus.name, region: '', city: campus.city, kind: 'school',
+    coordinates: [74.580401, 42.853891], count: 3,
+  }]);
+  assert.notDeepEqual(bishkek.coordinates, bishkek.schools[0].coordinates);
+  const publicGroup = await directory(campus.id);
+  assert.equal(publicGroup.total, 3);
+  assert.deepEqual(publicGroup.place.campus, { name: campus.name, label: '' });
+  assert.equal((await directory(nearby.id)).total, 0);
+  assert.equal((await directory(null)).items.filter(item => item.school).length, 3);
+  await as(6, "select public.social_save_profile('','','',false,true)");
+  assert.equal((await places())[0].schools.length, 0);
+  assert.equal((await directory(campus.id)).total, 0);
+  await as(6, "select public.social_save_profile('','','',true,true)");
+  await as(7, 'select public.dm_set_block($1,true)', [user(1)]);
+  assert.equal((await places())[0].schools.length, 0);
+  assert.equal((await directory(campus.id)).total, 0);
+});
+
+test('only admins can review locations and stale or invalid coordinate updates fail', async () => {
+  await db.query('insert into interoom_private.admins(user_id) values($1)', [user(1)]);
+  const list = n => rpc(n, "select public.campus_admin_list('Pending Local University',true,0) as value");
+  await denied(() => list(6));
+  await denied(() => list(null));
+  const [campus] = await list(1);
+  const review = (n, version, decision, city, lat, lon, source) => as(n,
+    'select public.campus_admin_save($1,$2,$3,$4,$5,$6,$7)', [campus.id, version, decision, city, lat, lon, source]);
+  await denied(() => review(6, 1, 'list', null, null, null, null));
+  await invalid(() => review(1, 1, 'verify', 1159150813, 100, 74.580401, 'https://example.invalid'));
+  await invalid(() => review(1, 1, 'verify', 1159147167, 42.853891, 74.580401, 'https://example.invalid'));
+  await invalid(() => review(1, 1, 'verify', 1159150813, 42.853891, 74.580401, 'http://example.invalid'));
+  await review(1, 1, 'list', null, null, null, null);
+  await assert.rejects(() => review(1, 1, 'pending', null, null, null, null), e => e.code === '40001');
+  assert.equal((await as(null, "select * from public.search_institutions('KG','Pending Local University')"))[0].id, campus.id);
+  assert.equal((await list(1))[0].location_verified_at, null);
+
+  const [real] = await rpc(1, "select public.campus_admin_list('Bishkek International School',false,0) as value");
+  await as(1, 'select public.campus_admin_save($1,$2,$3,$4,$5,$6,$7)',
+    [real.id, real.location_version, 'verify', real.city_id, real.latitude, real.longitude, real.location_source]);
+  const [reviewed] = await rpc(1, "select public.campus_admin_list('Bishkek International School',false,0) as value");
+  assert.equal(reviewed.location_version, real.location_version + 1);
+  assert.equal(reviewed.location_source, real.location_source);
+});

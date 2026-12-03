@@ -663,7 +663,7 @@ function App() {
             ) : view === 'members' ? (
               <MembersPage key={userId || 'guest'} userId={userId} eligible={canMessage} signIn={requireProfile}
                 countryCode={countryCode} cityId={cityId} schoolName={schoolName} startEditing={editProfile}
-                profileLocationKey={JSON.stringify([profile?.country, profile?.school])}
+                campus={registration?.institution} profileLocationKey={JSON.stringify([profile?.country, profile?.school, registration?.institution])}
                 clearCountry={() => clearRouteParams(['country', 'city', 'school'])} clearProfileEdit={() => clearRouteParams(['edit'])}
                 openConversation={id => navigate(null, 'messages', id)} />
             ) : view === 'verification' ? <StudentVerification key={`${userId}:${profile?.school}`} userId={userId} eligible={canMessage} signIn={requireProfile} editProfile={requireProfile} /> : view === 'messages' ? <MessagesPage key={userId || 'guest'} userId={userId} eligible={canMessage} inbox={inbox} conversationId={conversationId} openConversation={id => navigate(null, 'messages', id)} signIn={requireProfile} /> : view === 'ambassadors' ? <AmbassadorDirectory member={member} signIn={requireProfile} /> : <AdminPanel userId={userId} member={member} admin={admin} roleError={roleError} refreshRole={() => setRoleRetry(v => v + 1)} signIn={requireProfile} onChanged={() => setProfileRetry(v => v + 1)} />}

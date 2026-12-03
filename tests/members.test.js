@@ -288,7 +288,7 @@ test('globe placement starts private, limits selection to the saved country, and
 test('country drill-down groups only discoverable shared cities and explicitly shared schools', async () => {
   const schools = [
     [43, 'Globe Academy'], [44, 'gLOBE  aCADEMY'], [45, 'Hidden Academy'], [46, 'Legacy School'],
-    [47, 'Blocked Academy'], [48, 'Blocked Academy'], [49, 'Undiscoverable Academy'], [51, 'Globe Academy Annex'],
+    [47, 'Blocked Academy'], [48, 'Blocked Academy'], [49, 'Undiscoverable Academy'], [51, 'Globe Academy Annex'], [52, 'Globe Academy'],
   ];
   for (const [n, school] of schools) {
     await asUser(n, 'update public.profiles set school=$1 where id=auth.uid()', [school]);
@@ -297,7 +297,7 @@ test('country drill-down groups only discoverable shared cities and explicitly s
     id(43), 'Globe Academy', id(45), 'Hidden Academy',
   ]);
   const savedSchools = new Map(schools);
-  for (const n of [42, 43, 44, 47, 48, 49, 51]) await globeSave(n, istanbul, true, savedSchools.get(n) ?? 'Local School');
+  for (const n of [42, 43, 44, 47, 48, 49, 51, 52]) await globeSave(n, istanbul, true, savedSchools.get(n) ?? 'Local School');
   await globeSave(45, istanbul);
   await globeSave(50, ankara);
   await block(42, 47, true);
@@ -305,15 +305,15 @@ test('country drill-down groups only discoverable shared cities and explicitly s
   await save(49, '', '', '', false);
 
   const places = await globePlaces(42, 'TR');
-  assert.deepEqual(places.map(({ id, count }) => [id, count]), [[istanbul, 4], [ankara, 1]]);
+  assert.deepEqual(places.map(({ id, count }) => [id, count]), [[istanbul, 5], [ankara, 1]]);
   assert.ok(Math.abs(places[0].coordinates[0] - 29) < 0.2);
   assert.ok(Math.abs(places[0].coordinates[1] - 41) < 0.2);
-  assert.deepEqual(places[0].schools, [{ count: 2, label: 'Globe Academy' }, { count: 1, label: 'Globe Academy Annex' }]);
+  assert.deepEqual(places[0].schools, [{ count: 3, label: 'Globe Academy' }]);
   assert.deepEqual(places[1].schools, []);
   assert.deepEqual(await globePlaces(42, 'KG'), []);
 
   const city = await globeDirectory(42, 'TR', istanbul);
-  assert.deepEqual(city.items.map(person => person.id), [id(43), id(44), id(45), id(51)]);
+  assert.deepEqual(city.items.map(person => person.id), [id(43), id(44), id(45), id(51), id(52)]);
   assert.deepEqual(city.place.country, { code: 'TR', label: 'Türkiye' });
   assert.equal(city.place.city.id, istanbul);
   assert.equal(city.items[0].verified_school, 'Globe Academy');
@@ -323,15 +323,16 @@ test('country drill-down groups only discoverable shared cities and explicitly s
   assert.equal((await directory(42, 'Hidden Academy')).items[0].verified_school, 'Hidden Academy');
 
   const school = await globeDirectory(42, 'TR', istanbul, 'gLoBe academy');
-  assert.deepEqual(school.items.map(person => person.id), [id(43), id(44)]);
+  assert.deepEqual(school.items.map(person => person.id), [id(43), id(44), id(52)]);
   assert.equal((await globeDirectory(42, 'TR', istanbul, 'Globe Academy', '@friend_44')).total, 1);
   assert.equal((await globeDirectory(42, 'TR', istanbul, 'Hidden Academy')).total, 0);
   await invalid(() => globeDirectory(42, 'KG', istanbul));
   await invalid(() => globeDirectory(42, 'TR', istanbul, ' '));
 
   await asUser(43, "update public.profiles set school='New School' where id=auth.uid()");
-  assert.equal((await globePlaces(42, 'TR'))[0].count, 4);
-  assert.equal((await globeDirectory(42, 'TR', istanbul, 'Globe Academy')).total, 1);
+  assert.equal((await globePlaces(42, 'TR'))[0].count, 5);
+  assert.deepEqual((await globePlaces(42, 'TR'))[0].schools, []);
+  assert.equal((await globeDirectory(42, 'TR', istanbul, 'Globe Academy')).total, 0);
   assert.equal((await globeDirectory(42, 'TR', istanbul, 'New School')).total, 0);
 });
 
