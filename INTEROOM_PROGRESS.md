@@ -209,4 +209,12 @@ PR #13 was reconciled with `main` at `f488c0f`. The combined frontend retains th
 
 All 123 automated tests and the production build passed. Isolated Chromium checked the combined admin tabs, school-email controls, room joining and saved posts, Globe drill-down and Back, and the 390px registration gate. Hosted read-only checks confirmed all three roadmap migrations, the expected grants and row security, and the restrictive registration policies on memberships and bookmarks. The production migration IDs above differ from their local filenames, so the release does not replay existing migrations.
 
-The Resend checks and remaining owner steps are in [Authentication email delivery](docs/auth-email-rollout.md). Live signup and recovery delivery remain unverified.
+PR #13 merged as `6a3e9c3`. Vercel marked that production deployment Ready. The live `www.interoom.org` entry and its JavaScript asset served the combined registration and roadmap frontend. The Resend checks and remaining owner steps are in [Authentication email delivery](docs/auth-email-rollout.md). Live signup and recovery delivery remain unverified.
+
+## December roadmap — Student Globe locations (2026-12-03)
+
+The existing country and city drill-down now includes verified public campuses independently of student participation. City points use the existing geographic catalog, with filled markers for cities shared by discoverable students and outlined markers for campus locations. Campus dots use separately reviewed coordinates. Nearby dots still open a choice list. A selected campus shows its institution, city, and country. The school count and directory link require at least three other discoverable members who shared that school and pass both block checks.
+
+Files are `src/student-globe.jsx`, `src/student-globe.css`, `src/globe-map.jsx`, `src/globe-map.css`, `tests/registration.test.js`, and `tests/members.test.js`. Migration `20261203131118_public_campus_globe.sql` extends the existing Globe RPCs with public catalog entries. The existing thresholded school list remains available for older clients. The migration adds no campus records and uses only previously reviewed coordinates.
+
+All 124 automated tests and the production build passed. Chromium at 1280px and 390px verified a campus-only country, search, city selection, clicking a campus dot, the member-directory gate, zoom, reset and Back. The new migration was validated in isolated PostgreSQL. The Globe changes are on the feature branch for review. Apply the named migration before releasing them to production.

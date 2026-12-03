@@ -15,6 +15,11 @@ function studentCount(count) {
   return `${countFormat.format(count)} ${count === 1 ? 'student' : 'students'}`;
 }
 
+function placeSummary(place) {
+  if (place.count > 0) return studentCount(place.count);
+  return place.id && place.kind ? 'Verified campus' : 'Campus locations';
+}
+
 function useGlobeData(load) {
   const [result, setResult] = useState(null);
   const [attempt, setAttempt] = useState(0);
@@ -73,7 +78,7 @@ function PlaceList({ title, places, Icon, choose }) {
         <button type="button" onClick={() => choose(place)}>
           <span className="globe-place-icon"><Icon size={17} aria-hidden="true" /></span>
           <span className="globe-place-name"><strong>{place.label}</strong>{regionLabel(place) && <small>{regionLabel(place)}</small>}</span>
-          <span className="globe-place-count">{studentCount(place.count)}</span>
+          <span className="globe-place-count">{placeSummary(place)}</span>
           <ChevronRight className="globe-place-next" size={15} aria-hidden="true" />
         </button>
       </li>)}
@@ -81,12 +86,14 @@ function PlaceList({ title, places, Icon, choose }) {
   </>;
 }
 
-function PlacePanel({ countries, placeData, country, city, school, cluster, clearCluster, onSelect, openMembers, heading }) {
+function PlacePanel({ countries, placeData, country, city, schools, school, cluster, clearCluster, onSelect, openMembers, heading }) {
   const cities = placeData.data?.items;
   const selected = school || city || country;
   const title = city ? 'Schools and universities' : country ? 'Cities' : 'Countries';
-  const entries = city ? (cluster ? city.schools.filter(item => cluster.includes(item.id)) : city.schools) : country ? cities : countries;
+  const entries = city ? (cluster ? schools.filter(item => cluster.includes(item.id)) : schools) : country ? cities : countries;
   const PlaceIcon = school ? GraduationCap : city ? MapPin : Globe2;
+  const details = school ? [school.region, school.city || city.label, country.label]
+    : selected ? [regionLabel(city), placeSummary(selected)] : [];
 
   function choose(place) {
     if (city) onSelect(country.code, city.id, schoolFilter(place));
@@ -110,12 +117,15 @@ function PlacePanel({ countries, placeData, country, city, school, cluster, clea
       {selected && <span className="globe-heading-icon"><PlaceIcon size={21} aria-hidden="true" /></span>}
       <div>
         <h2 ref={heading} tabIndex={-1}>{selected?.label || 'Countries'}</h2>
-        {selected ? <p>{[school?.region, school && city?.label, school && country?.label, !school && regionLabel(city), studentCount(selected.count)].filter(Boolean).join(' · ')}</p>
+        {selected ? <p>{details.filter(Boolean).join(' · ')}</p>
           : <p>Choose a country to see its cities.</p>}
       </div>
     </header>
 
-    {school && !cluster ? <p className="globe-school-detail">Students who share this {school.kind === 'university' ? 'university' : 'school'} in {school.city || city.label}.</p>
+    {school && !cluster ? <p className="globe-school-detail">{[
+      school.id && 'Verified public campus location',
+      school.count > 0 && `${studentCount(school.count)} share this ${school.id ? 'campus' : 'school'}`,
+    ].filter(Boolean).join(' · ')}</p>
       : <>
         {country && <h3 className="globe-list-heading">{cluster ? 'Nearby campuses' : title}</h3>}
         {cluster && <button type="button" className="text-button" onClick={clearCluster}>Show all schools and universities</button>}
@@ -126,11 +136,11 @@ function PlacePanel({ countries, placeData, country, city, school, cluster, clea
         ) : !cities && country ? (
           <p className="globe-inline-state" role="status">Loading cities…</p>
         ) : (
-          <p className="globe-inline-state">{city ? 'No schools have been shared in this city yet.' : 'No cities have been shared in this country yet.'}</p>
+          <p className="globe-inline-state">{city ? 'No campus locations or shared schools in this city yet.' : 'No student cities or campus locations in this country yet.'}</p>
         )}
       </>}
 
-    {selected && <div className="globe-panel-actions">
+    {selected?.count > 0 && <div className="globe-panel-actions">
       <button className="primary" type="button" onClick={() => openMembers(country.code, city?.id, schoolFilter(school))}>
         {school ? 'Browse students at this institution' : city ? 'Browse students in this city' : 'Browse students in this country'} <ArrowRight size={16} />
       </button>
@@ -148,7 +158,9 @@ export default function GlobePage({ eligible, loading, selectedCode, selectedCit
   const placeData = useGlobeData(eligible && code ? loadCities : null);
   const cities = placeData.data?.items ?? noPlaces;
   const city = cities.find(place => place.id === selectedCityId);
-  const school = selectedSchoolName && city?.schools.find(place => schoolKey(schoolFilter(place)) === schoolKey(selectedSchoolName));
+  const campuses = city?.campuses ?? city?.schools.filter(item => item.id && item.coordinates) ?? noPlaces;
+  const schools = city ? [...campuses, ...city.schools.filter(item => !item.id)] : noPlaces;
+  const school = selectedSchoolName && schools.find(place => schoolKey(schoolFilter(place)) === schoolKey(selectedSchoolName));
   const [cluster, setCluster] = useState(null);
   const currentCluster = cluster?.city === city?.id ? cluster?.ids : null;
   const total = countries.reduce((sum, place) => sum + place.count, 0);
@@ -172,7 +184,7 @@ export default function GlobePage({ eligible, loading, selectedCode, selectedCit
     <header className="student-globe-heading">
       <div>
         <h1 id="student-globe-title">Student Globe</h1>
-        <p>Explore the countries, cities and schools shared by Interoom students.</p>
+        <p>Explore the places Interoom students share and find verified campus locations.</p>
       </div>
       {eligible && <button className="account globe-edit-profile" type="button" onClick={editProfile}><MapPin size={16} /> Edit my globe location</button>}
     </header>
@@ -181,10 +193,10 @@ export default function GlobePage({ eligible, loading, selectedCode, selectedCit
       <figure className="globe-atlas">
         <div className="globe-atlas-meta">
           <span>{[country?.label, city?.label].filter(Boolean).join(' / ') || 'World view'}</span>
-          {countryData.data?.items && <span>{countFormat.format(countries.length)} {countries.length === 1 ? 'country' : 'countries'} <i aria-hidden="true">·</i> {studentCount(total)}</span>}
+          {countryData.data?.items && <span>{countFormat.format(countries.length)} {countries.length === 1 ? 'country' : 'countries'}{total > 0 && <> <i aria-hidden="true">·</i> {studentCount(total)}</>}</span>}
         </div>
         <GlobeMap countries={countries} selectedCode={code} onSelect={select}
-          cities={cities} selectedCityId={city?.id} onSelectCity={id => select(code, id)}
+          cities={cities} selectedCityId={city?.id} onSelectCity={id => select(code, id)} campuses={campuses}
           selectedSchool={school} onSelectCampuses={items => {
             if (items.length === 1) select(code, city.id, items[0].id);
             else {
@@ -194,7 +206,11 @@ export default function GlobePage({ eligible, loading, selectedCode, selectedCit
           }} />
         <figcaption className="globe-atlas-caption">
           <span>Drag to rotate</span>
-          {((country && cities.length > 0) || (!country && countries.length > 0)) && <span className="globe-legend"><i aria-hidden="true" /> {city?.schools.some(school => school.coordinates) ? 'Campuses with students' : country ? 'Cities with students' : 'Countries with students'}</span>}
+          {campuses.length > 0 ? <span className="globe-legend"><i className="globe-legend-campus" aria-hidden="true" /> Verified campus</span>
+            : <>
+              {(country ? cities : countries).some(place => place.count > 0) && <span className="globe-legend"><i aria-hidden="true" /> {country ? 'Cities with students' : 'Countries with students'}</span>}
+              {(country ? cities : countries).some(place => !place.count) && <span className="globe-legend"><i className="globe-legend-catalog" aria-hidden="true" /> Campus locations</span>}
+            </>}
         </figcaption>
       </figure>
 
@@ -216,7 +232,7 @@ export default function GlobePage({ eligible, loading, selectedCode, selectedCit
             <button className="account" type="button" onClick={() => openMembers(null)}>Browse members <ArrowRight size={16} /></button>
           </PanelState>
         ) : (
-          <PlacePanel countries={countries} placeData={placeData} country={country} city={city} school={school}
+          <PlacePanel countries={countries} placeData={placeData} country={country} city={city} schools={schools} school={school}
             heading={heading} onSelect={select} openMembers={openMembers}
             cluster={currentCluster} clearCluster={() => setCluster(null)} />
         )}

@@ -107,7 +107,7 @@ test('listed entries are searchable, missing entries are reviewed privately, and
   assert.equal((await db.query('select count(*)::int as n from public.profiles where id=$1',[user(4)])).rows[0].n, 1);
 });
 
-test('verified campus dots aggregate exact coordinates and school filters enforce the same privacy threshold', async () => {
+test('verified campus dots retain their coordinates without private counts or directory access below the threshold', async () => {
   const [campus] = await as(null, "select * from public.search_institutions('KG','Bishkek International School')");
   const [nearby] = await as(null, "select * from public.search_institutions('KG','American University')");
   await save(3, { id: campus.id, share: false });
@@ -125,6 +125,9 @@ test('verified campus dots aggregate exact coordinates and school filters enforc
     coordinates: [74.580401, 42.853891], count: 3,
   }]);
   assert.notDeepEqual(bishkek.coordinates, bishkek.schools[0].coordinates);
+  assert.deepEqual(bishkek.campuses.map(({id, count}) => [id, count]), [[nearby.id, null], [campus.id, 3]]);
+  assert.deepEqual(bishkek.campuses[0].coordinates, [74.627372, 42.811154]);
+  assert.ok(!JSON.stringify(bishkek.campuses).includes('Pending Local University'));
   const publicGroup = await directory(campus.id);
   assert.equal(publicGroup.total, 3);
   assert.deepEqual(publicGroup.place.campus, { name: campus.name, label: '' });
@@ -132,11 +135,27 @@ test('verified campus dots aggregate exact coordinates and school filters enforc
   assert.equal((await directory(null)).items.filter(item => item.school).length, 3);
   await as(6, "select public.social_save_profile('','','',false,true)");
   assert.equal((await places())[0].schools.length, 0);
+  assert.deepEqual((await places())[0].campuses.map(item => item.count), [null, null]);
   assert.equal((await directory(campus.id)).total, 0);
   await as(6, "select public.social_save_profile('','','',true,true)");
   await as(7, 'select public.dm_set_block($1,true)', [user(1)]);
   assert.equal((await places())[0].schools.length, 0);
+  assert.deepEqual((await places())[0].campuses.map(item => item.count), [null, null]);
   assert.equal((await directory(campus.id)).total, 0);
+});
+
+test('countries and cities with public campuses are browsable without participating students', async () => {
+  const countries = await rpc(1, 'select public.social_globe_countries() as value');
+  assert.deepEqual(countries.find(item => item.code === 'JP'), { code: 'JP', label: 'Japan', count: 0 });
+  assert.ok(!countries.some(item => item.code === 'US'));
+  const [yokohama] = await rpc(1, "select public.social_globe_places('JP') as value");
+  assert.equal(yokohama.label, 'Yokohama');
+  assert.equal(yokohama.count, 0);
+  assert.deepEqual(yokohama.schools, []);
+  assert.equal(yokohama.campuses[0].label, 'Yokohama International School');
+  assert.deepEqual(yokohama.campuses[0].coordinates, [139.665825, 35.429881]);
+  assert.equal(yokohama.campuses[0].count, null);
+  assert.deepEqual(await rpc(1, "select public.social_globe_places('US') as value"), []);
 });
 
 test('only admins can review locations and stale or invalid coordinate updates fail', async () => {

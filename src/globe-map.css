@@ -68,6 +68,8 @@
   font-weight: 700;
 }
 
+.student-globe-campus-label.student-globe-city-label { border-color: #839683; color: #345744; }
+
 @media (pointer: coarse) {
   .student-globe-map-controls button {
     width: 44px;

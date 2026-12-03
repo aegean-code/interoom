@@ -310,7 +310,8 @@ test('country drill-down groups only discoverable shared cities and explicitly s
   assert.ok(Math.abs(places[0].coordinates[1] - 41) < 0.2);
   assert.deepEqual(places[0].schools, [{ count: 3, label: 'Globe Academy' }]);
   assert.deepEqual(places[1].schools, []);
-  assert.deepEqual(await globePlaces(42, 'KG'), []);
+  const campusCities = await globePlaces(42, 'KG');
+  assert.ok(campusCities.length > 0 && campusCities.every(city => city.count === 0 && city.schools.length === 0));
 
   const city = await globeDirectory(42, 'TR', istanbul);
   assert.deepEqual(city.items.map(person => person.id), [id(43), id(44), id(45), id(51), id(52)]);

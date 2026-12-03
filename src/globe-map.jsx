@@ -11,7 +11,7 @@ import './globe-map.css';
 const worldView = { center: [18, 21], zoom: 1 };
 const worldZoomLimit = 1.9;
 const regionalZoomLimit = 72;
-const noCities = [];
+const noPlaces = [];
 const campusZoomLimit = 600;
 const sphere = { type: 'Sphere' };
 const graticule = geoGraticule().step([30, 30])();
@@ -224,46 +224,40 @@ function drawGlobe(canvas, { size, center, zoom, projection, pins, selectedCode,
     draw(sphere, edge, '#82977d');
   }
 
-  const markerSize = regional ? 5 : 4;
-  ctx.beginPath();
   for (const pin of pins) {
-    if (pin === selectedPin || pin.campuses?.length > 1) continue;
-    ctx.moveTo(pin.x + markerSize, pin.y);
-    ctx.arc(pin.x, pin.y, markerSize, 0, 2 * Math.PI);
-  }
-  ctx.strokeStyle = '#fff6e6';
-  ctx.lineWidth = 1.5;
-  ctx.fillStyle = '#9c4b31';
-  ctx.fill();
-  ctx.stroke();
+    const campus = Boolean(pin.campuses);
+    const grouped = pin.campuses?.length > 1;
+    const catalogLocation = !campus && pin.place.count === 0;
+    const markerSize = grouped ? 9 : regional ? 6 : 4.5;
+    const color = campus ? '#345744' : catalogLocation ? '#526555' : '#9c4b31';
+    if (pin === selectedPin) {
+      ctx.beginPath();
+      ctx.arc(pin.x, pin.y, markerSize + 4, 0, 2 * Math.PI);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1.25;
+      ctx.stroke();
+    }
 
-  for (const pin of pins) {
-    if (!(pin.campuses?.length > 1)) continue;
     ctx.beginPath();
-    ctx.arc(pin.x, pin.y, 10, 0, 2 * Math.PI);
-    ctx.fillStyle = '#9c4b31';
+    ctx.arc(pin.x, pin.y, markerSize, 0, 2 * Math.PI);
+    ctx.fillStyle = catalogLocation ? '#fff6e6' : color;
+    ctx.strokeStyle = catalogLocation ? color : '#fff6e6';
+    ctx.lineWidth = 1.5;
     ctx.fill();
     ctx.stroke();
-    ctx.fillStyle = '#fff6e6';
-    ctx.font = 'bold 11px system-ui';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(String(pin.campuses.length), pin.x, pin.y);
+
+    if (grouped) {
+      ctx.fillStyle = '#fff6e6';
+      ctx.font = 'bold 10px system-ui';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(String(pin.campuses.length), pin.x, pin.y);
+    }
   }
-  if (!selectedPin || selectedPin.campuses?.length > 1) return;
-  ctx.beginPath();
-  ctx.arc(selectedPin.x, selectedPin.y, 10, 0, 2 * Math.PI);
-  ctx.fillStyle = 'rgba(150, 60, 39, .22)';
-  ctx.fill();
-  ctx.beginPath();
-  ctx.arc(selectedPin.x, selectedPin.y, 5, 0, 2 * Math.PI);
-  ctx.fillStyle = '#82361f';
-  ctx.fill();
-  ctx.stroke();
 }
 
 export function GlobeMap({
-  countries, selectedCode, onSelect, cities = noCities, selectedCityId = null, onSelectCity,
+  countries, selectedCode, onSelect, cities = noPlaces, selectedCityId = null, onSelectCity, campuses = noPlaces,
   selectedSchool = null, onSelectCampuses,
 }) {
   const canvas = useRef(null);
@@ -273,7 +267,6 @@ export function GlobeMap({
   const instructions = useId();
   const regional = countryCenters.has(selectedCode);
   const city = cities.find(place => place.id === selectedCityId);
-  const campuses = useMemo(() => city?.schools.filter(school => cityCoordinates(school)) ?? [], [city]);
   const showCampuses = campuses.length > 0;
   const focus = useMemo(() => regionalView(selectedCode, cities, selectedCityId, selectedSchool),
     [selectedCode, cities, selectedCityId, selectedSchool]);
@@ -304,7 +297,7 @@ export function GlobeMap({
     // Keep the representative dot on a real campus point. Nearby dots open a
     // choice list, including when their physical coordinates are identical.
     for (const pin of projected) {
-      const group = groups.find(item => Math.hypot(item.x - pin.x, item.y - pin.y) < 17);
+      const group = groups.find(item => Math.hypot(item.x - pin.x, item.y - pin.y) < 14);
       if (group) group.campuses.push(pin.place);
       else groups.push({ ...pin, campuses: [pin.place] });
     }
@@ -522,6 +515,8 @@ export function GlobeMap({
 
   const tooltipMargin = Math.min(103, size / 2);
   const label = hover || selectedPin;
+  const tooltip = hover?.campuses?.length > 1 ? `${hover.campuses.length} nearby campuses`
+    : !hover && selectedSchool ? selectedSchool.label : label?.place.label;
   const keyboardSelection = selectedCityId !== null
     ? 'Choose a campus from the list, or return to the country view to choose a different city.'
     : `Choose a ${regional ? 'city' : 'country'} from the list.`;
@@ -533,10 +528,10 @@ export function GlobeMap({
       onKeyDown={handleKey} onPointerDown={startPointer} onPointerMove={movePointer}
       onPointerUp={endPointer} onPointerCancel={endPointer} onLostPointerCapture={endPointer}
       onPointerLeave={() => setHover(null)} />
-    {label && !dragging && <span className={hover ? 'student-globe-tooltip' : 'student-globe-tooltip student-globe-city-label'} aria-hidden="true" style={{
+    {label && !dragging && <span className={['student-globe-tooltip', !hover && 'student-globe-city-label', label.campuses && 'student-globe-campus-label'].filter(Boolean).join(' ')} aria-hidden="true" style={{
       left: Math.max(tooltipMargin, Math.min(size - tooltipMargin, label.x)),
       top: Math.max(label.y - 38, 5),
-    }}>{label.campuses?.length > 1 ? `${label.campuses.length} nearby campuses` : label.place.label}</span>}
+    }}>{tooltip}</span>}
     <div className="student-globe-map-controls" role="group" aria-label="Globe controls">
       <button type="button" aria-label="Zoom in" title="Zoom in" onClick={() => changeZoom(1)} disabled={zoom >= zoomLimit}><Plus size={17} aria-hidden="true" /></button>
       <button type="button" aria-label="Zoom out" title="Zoom out" onClick={() => changeZoom(-1)} disabled={zoom <= 1}><Minus size={17} aria-hidden="true" /></button>
