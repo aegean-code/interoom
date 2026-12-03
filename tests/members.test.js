@@ -364,6 +364,56 @@ test('city and school RPCs require eligible profiles and deny direct table acces
   }
 });
 
+test('recommendations rank shared profile data and respect consent, blocks, and relationship status', async () => {
+  const recommendations = (n, filter = 'all', search = '', page = 0) => rpc(n,
+    'select public.social_recommendations($1,$2,$3) as value', [search, filter, page]);
+  const details = (n, { interests = '', languages = '', subjects = '', experience = '', rooms = false, visible = true } = {}) => asUser(n,
+    "select public.social_save_profile_details('',$1,$2,$3,true,$4,$5,$6)", [interests, languages, visible, subjects, experience, rooms]);
+  const viewer = { interests: 'Engineering, Films', languages: 'English; Türkçe', subjects: 'IB, Chemistry', experience: 'Student exchange', rooms: true };
+  await details(61, viewer);
+  await details(62, { interests: 'engineering', languages: 'English', subjects: 'ib', experience: 'student exchange', rooms: true });
+  await details(63, { interests: 'Engineering' });
+  await details(64, { ...viewer, visible: false });
+  await details(65, viewer);
+  await details(66, viewer);
+  await details(68, viewer);
+  await details(69, { languages: 'English' });
+  await details(70, { rooms: true });
+  await db.query("insert into public.room_memberships(user_id,room_id) values ($1,'study-lounge'),($2,'study-lounge'),($3,'study-lounge')", [id(61),id(62),id(69)]);
+  await db.query("insert into public.rooms(id,name,description,position) values('campus-isolated-fixture','Local fixture','',100)");
+  await db.query("insert into public.room_memberships(user_id,room_id) values ($1,'campus-isolated-fixture'),($2,'campus-isolated-fixture')", [id(61),id(70)]);
+  await block(65, 61, true);
+  await action(61, 66, 'request');
+  await action(66, 61, 'accept');
+  await action(66, 67, 'request');
+  await action(67, 66, 'accept');
+  await action(61, 68, 'request');
+
+  const first = await recommendations(61);
+  assert.deepEqual(first.items.map(item => item.id).sort(), [14, 62, 63, 67, 69].map(id));
+  assert.equal(first.items[0].id, id(62));
+  assert.deepEqual(first.items.find(item => item.id === id(14)).reasons, ['Both speak Türkçe']);
+  assert.deepEqual(first.items[0].reasons, [
+    'Both study IB', 'Shared interest: Engineering', 'Both speak English',
+    'Shared international experience: Student exchange', 'Shared discussion room',
+  ]);
+  assert.deepEqual((await recommendations(61, 'friends')).items.map(item => item.reasons), [['Mutual friends']]);
+  assert.deepEqual((await recommendations(61, 'communities')).items.map(item => item.id), [id(62)]);
+  assert.deepEqual((await recommendations(61, 'subjects', '@friend_62')).items.map(item => item.id), [id(62)]);
+  assert.deepEqual((await recommendations(61)).items, first.items);
+  assert.ok(!JSON.stringify(first.items).includes('study-lounge'));
+  assert.ok(!JSON.stringify(first.items).includes('weekly_order'));
+  assert.ok(!JSON.stringify(first.items).includes('@example.invalid'));
+
+  await save(61, 'Updated profile', viewer.interests, viewer.languages);
+  assert.equal((await directory(61)).own.subjects, viewer.subjects);
+  await details(66, { ...viewer, visible: false });
+  assert.deepEqual((await recommendations(61, 'friends')).items, []);
+  await invalid(() => details(61, { subjects: 'a'.repeat(161) }));
+  await invalid(() => recommendations(61, 'unknown'));
+  for (const n of [null, 79, 80, 99, 100]) await denies(() => recommendations(n));
+});
+
 test('client sends only permitted profile fields and preserves failed operations as failures', async () => {
   let call; const api = createMembersApi({ rpc: async (name, value) => { call = { name, value }; return name === 'social_friend_action' ? { error: { code: '42501' } } : { data: null }; } });
   await api.save({ bio: 'hello', interests: '', languages: '', discoverable: true, allow_requests: true, user_id: 'forged' });
@@ -372,6 +422,12 @@ test('client sends only permitted profile fields and preserves failed operations
   assert.deepEqual(call, { name: 'social_globe_countries', value: undefined });
   await api.listCountry('TR', 'school', 1);
   assert.deepEqual(call, { name: 'social_country_directory', value: { country_code: 'TR', search_text: 'school', page_number: 1 } });
+  await api.recommend('Anna', 'languages', 2);
+  assert.deepEqual(call, { name: 'social_recommendations', value: { search_text: 'Anna', match_filter: 'languages', page_number: 2 } });
+  await api.save({ bio: '', interests: '', languages: '', discoverable: true, allow_requests: true, subjects: 'IB', user_id: 'forged' });
+  assert.equal(call.name, 'social_save_profile_details');
+  assert.equal(call.value.p_subjects, 'IB');
+  assert.equal('user_id' in call.value, false);
   await assert.rejects(() => api.act('peer', 'accept'));
   assert.equal(memberError({ message: 'secret database detail' }).includes('secret'), false);
   assert.equal(notificationLabel({ kind: 'friend_request', name: 'Student' }), 'Student sent you a friend request');

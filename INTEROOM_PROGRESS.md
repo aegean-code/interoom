@@ -232,3 +232,11 @@ Migration `20261203131640_interoom_campus.sql` adds private community and approv
 Files include `src/campus.jsx`, `src/campus-api.js`, `src/campus.css`, and the existing admin, Globe, routing and post integrations. All 131 automated tests and the production build passed. Isolated PostgreSQL verified admission, read and write permissions, block and discovery rules, pinning, scoped reports, and school-change revocation. Chromium checked creating a community, opening it from the Globe, requesting and approving membership, assigning a moderator, joining, posting, pinning, reporting, hiding, and leaving at desktop and mobile sizes.
 
 Optional institution images and automated admission from a future institution-scoped verification record remain open. The existing email delivery blocker is independent of Campus.
+
+Draft PR #16 depends on PR #15 and has a successful Vercel preview build. [Interoom Campus pull request](https://github.com/aegean-code/interoom/pull/16)
+
+## December roadmap — personalized discovery (2026-12-03)
+
+Members → For you recommends discoverable accounts with shared interests, languages, academic subjects, international experiences, discoverable mutual friends, or shared discussion rooms. Each card explains its matches and the tab has search and match-type filters. Established friendships and pending requests remain in their own tabs. The deterministic ranking rotates equal-score matches weekly. Shared room matches require both students to opt in and exclude Campus memberships.
+
+Migration `20261203133050_member_recommendations.sql` adds optional fields and owner settings to the existing member details and guarded RPCs for profile editing and recommendations. Existing profile fields stay compatible with older clients. Changes are in `src/members.jsx`, `src/members-api.js`, `src/members.css`, and the Members SQL and browser suites. All 132 automated tests and the production build passed. Desktop and 390px Chromium against isolated PostgreSQL verified profile edits, recommendation explanations and filtering, and regular discovery. The batch is staged for review with the welcome changes. Apply the migration before enabling the new frontend in production.
