@@ -28,11 +28,14 @@ before(async () => {
     create publication supabase_realtime;`);
   await db.exec(storageFixture);
   const dir = new URL('../supabase/migrations/', import.meta.url);
-  for (const file of (await readdir(dir)).filter(x=>x.endsWith('.sql')).sort()) await db.exec(await readFile(new URL(file,dir),'utf8'));
+  const files = (await readdir(dir)).filter(file => file.endsWith('.sql')).sort();
+  const registration = files.findIndex(file => file.includes('required_registration'));
+  for (const file of files.slice(0, registration)) await db.exec(await readFile(new URL(file, dir), 'utf8'));
   for (let n=1;n<=15;n++) {
     await db.query('insert into auth.users(id,email,email_confirmed_at) values($1,$2,case when $3<>9 then now() end)',[id(n),`notice${n}@example.invalid`,n]);
     await db.query('insert into public.profiles(id,name,username) values($1,$2,$3)',[id(n),`Local member ${n}`,`notice_${n}`]);
   }
+  for (const file of files.slice(registration)) await db.exec(await readFile(new URL(file, dir), 'utf8'));
 });
 after(()=>db.close());
 

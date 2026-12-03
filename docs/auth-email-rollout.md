@@ -14,6 +14,8 @@ On 2 December 2026, public DNS still returned NXDOMAIN for the sending domain's 
 
 In **Resend → Domains → auth.interoom.org**, use **Auto Configure** with GoDaddy if available, or copy the exact DKIM TXT, SPF TXT and feedback MX records from Resend into GoDaddy. In the `interoom.org` zone, the corresponding relative names are normally `resend._domainkey.auth` and `send.auth`. Confirm the names, values and MX priority against Resend before saving. Leave the website records and any existing mail records in place. Choose **Verify DNS Records** once the new records resolve publicly.
 
+On 3 December 2026 (Asia/Bishkek), GoDaddy still hosted the zone and all three public DNS lookups returned NXDOMAIN. The production recovery and Google callback pages both responded with HTTP 200. Account-specific Resend values still require dashboard access. No SMTP settings changed and live verification, resend and recovery delivery remain untested.
+
 ## Integration
 
 Use Resend as Supabase Auth's custom SMTP provider. Supabase continues to generate and verify confirmation and recovery links, maintain passwords and sessions, and enforce its existing access controls. Do not add a browser-side Resend SDK or an unauthenticated send-email endpoint.

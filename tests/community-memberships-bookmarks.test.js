@@ -36,7 +36,9 @@ before(async () => {
     create publication supabase_realtime;`);
   await db.exec(storageFixture);
   const dir = new URL('../supabase/migrations/', import.meta.url);
-  for (const file of (await readdir(dir)).filter(name => name.endsWith('.sql')).sort()) {
+  const files = (await readdir(dir)).filter(name => name.endsWith('.sql')).sort();
+  const registration = files.findIndex(file => file.includes('required_registration'));
+  for (const file of files.slice(0, registration)) {
     await db.exec(await readFile(new URL(file, dir), 'utf8'));
   }
 
@@ -44,6 +46,9 @@ before(async () => {
     await db.query(`insert into auth.users (id, email, email_confirmed_at, is_anonymous)
       values ($1, $2, case when $3 then now() end, $4)`, [id(user), `room${user}@example.invalid`, user !== 3, user === 5]);
     if (user !== 4) await db.query('insert into public.profiles (id, name) values ($1, $2)', [id(user), `Fixture ${user}`]);
+  }
+  for (const file of files.slice(registration)) {
+    await db.exec(await readFile(new URL(file, dir), 'utf8'));
   }
   await db.query(`insert into public.posts (id, author_id, room_id, body, moderated)
     values ($1, $3, 'general', 'Visible fixture post', false), ($2, $3, 'general', 'Hidden fixture post', true)`,

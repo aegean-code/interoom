@@ -37,6 +37,7 @@ before(async () => {
   await db.exec(storageFixture);
   const dir = new URL('../supabase/migrations/',import.meta.url), files = (await readdir(dir)).filter(x=>x.endsWith('.sql')).sort();
   const trustMigration = files.findIndex(file=>file.includes('student_verification_moderation'));
+  const registration = files.findIndex(file=>file.includes('required_registration'));
   for (const file of files.slice(0,trustMigration)) await db.exec(await readFile(new URL(file,dir),'utf8'));
   for(let n=1;n<=55;n++) {
     await db.query('insert into auth.users(id,email,email_confirmed_at) values($1,$2,case when $3=55 then null else now() end)',[id(n),`trust${n}@example.invalid`,n]);
@@ -46,7 +47,14 @@ before(async () => {
   const legacy = await insert(3,'posts','Pre-existing reported post');
   await as(4,'insert into public.reports(target_kind,target_id,reason) values($1,$2,$3)',['post',legacy,'Existing report']);
   legacyReport = (await db.query('select id from public.reports where target_id=$1',[legacy])).rows[0].id;
-  for(const file of files.slice(trustMigration)) await db.exec(await readFile(new URL(file,dir),'utf8'));
+  for(const file of files.slice(trustMigration,registration)) await db.exec(await readFile(new URL(file,dir),'utf8'));
+  await addSchoolMember(56,'students.example.invalid');
+  await addSchoolMember(57,'sub.students.example.invalid');
+  await addSchoolMember(58,'students.example.invalid.example.invalid');
+  await addSchoolMember(59,'students.example.invalid',{school:'Other School'});
+  await addSchoolMember(60,'students.example.invalid',{confirmed:false});
+  await addSchoolMember(61,'eligibility.example.invalid');
+  for(const file of files.slice(registration)) await db.exec(await readFile(new URL(file,dir),'utf8'));
 });
 after(()=>db.close());
 
@@ -171,11 +179,10 @@ const approveSchoolEmail = (n, requestId, domainVersion, confirmed = true) =>
     requestId,1,'Confirmed enrollment through the school.',confirmed,domainVersion,
   ]);
 async function addSchoolMember(n, domain, {school = 'Local School', confirmed = true} = {}) {
-  const email = `school-member${n}@${domain}`;
-  await db.query('insert into auth.users(id,email,email_confirmed_at) values($1,$2,case when $3 then now() end)',[id(n),email,confirmed]);
+  await db.query('insert into auth.users(id,email,email_confirmed_at) values($1,$2,case when $3 then now() end)',[id(n),schoolMemberEmail(n,domain),confirmed]);
   await db.query('insert into public.profiles(id,name,school) values($1,$2,$3)',[id(n),`Test student ${n}`,school]);
-  return email;
 }
+const schoolMemberEmail = (n, domain) => `school-member${n}@${domain}`;
 
 test('school email domains are private, admin-managed and versioned',async()=>{
   const domain = 'registry.example.invalid';
@@ -198,11 +205,7 @@ test('school email domains are private, admin-managed and versioned',async()=>{
 test('school email requests require the confirmed account domain and saved school and remain private',async()=>{
   const domain = 'students.example.invalid';
   const approval = await saveSchoolDomain(1,domain);
-  const email = await addSchoolMember(56,domain);
-  await addSchoolMember(57,`sub.${domain}`);
-  await addSchoolMember(58,`${domain}.example.invalid`);
-  await addSchoolMember(59,domain,{school:'Other School'});
-  await addSchoolMember(60,domain,{confirmed:false});
+  const email = schoolMemberEmail(56,domain);
   for(const n of [57,58,59]) {
     assert.equal((await status(n)).school_email_option,null);
     await assert.rejects(()=>requestWithSchoolEmail(n));
@@ -236,7 +239,7 @@ test('school email requests require the confirmed account domain and saved schoo
 test('school email approval requires another admin, current evidence and an eligibility attestation',async()=>{
   const domain = 'eligibility.example.invalid';
   const initial = await saveSchoolDomain(1,domain);
-  const email = await addSchoolMember(61,domain);
+  const email = schoolMemberEmail(61,domain);
   await db.query('insert into interoom_private.admins(user_id) values($1)',[id(61)]);
   const rid = await requestWithSchoolEmail(61);
   await denies(()=>approveSchoolEmail(61,rid,initial.version));

@@ -4,6 +4,7 @@ import { supabase } from './community';
 import { AmbassadorAdmin } from './ambassadors';
 import { AdminAnalytics } from './analytics';
 import { createTrustApi, schoolWebsite, trustError } from './trust-api';
+import { CampusAdmin } from './campus-admin';
 import './trust.css';
 
 export const trustApi = createTrustApi(supabase);
@@ -231,7 +232,13 @@ export function TrustAdmin({ kind, userId, api = trustApi }) {
 export function AdminPanel(props) {
   const [tab, setTab] = useState('users');
   if (!props.member || !props.admin) return <AmbassadorAdmin {...props} />;
-  return <><nav className="view-switch trust-tabs" aria-label="Admin sections">{[['users','Registered users'],['verification','Verification'],['report','Reports'],['analytics','Analytics']].map(([value,label]) => <button key={value} aria-pressed={tab === value} onClick={() => setTab(value)}>{label}</button>)}</nav>
-    {tab === 'users' ? <AmbassadorAdmin {...props} /> : tab === 'analytics' ? <AdminAnalytics key={props.userId} /> : <TrustAdmin key={`${tab}:${props.userId}`} kind={tab} userId={props.userId} />}
+  return <><nav className="view-switch trust-tabs" aria-label="Admin sections">{[
+    ['users', 'Registered users'], ['verification', 'Verification'], ['report', 'Reports'],
+    ['campuses', 'Institution locations'], ['analytics', 'Analytics'],
+  ].map(([value, label]) => <button key={value} aria-pressed={tab === value} onClick={() => setTab(value)}>{label}</button>)}</nav>
+    {tab === 'users' && <AmbassadorAdmin {...props} />}
+    {tab === 'campuses' && <CampusAdmin key={props.userId} />}
+    {tab === 'analytics' && <AdminAnalytics key={props.userId} />}
+    {['verification', 'report'].includes(tab) && <TrustAdmin key={`${tab}:${props.userId}`} kind={tab} userId={props.userId} />}
   </>;
 }
