@@ -2,8 +2,20 @@
 // explicitly so PostgREST does not confuse authors with people who reacted.
 const feedFields = 'id,room_id,author_id,body,created_at,profile:profiles!posts_author_id_fkey(name,avatar_path,country,ambassadors(school),student_verifications(school)),replies(count),reactions(count)';
 
-export async function loadPosts(client, roomId, userId, postId = null) {
-  let query = client.from('posts').select(feedFields).order('created_at', { ascending: false }).limit(60);
+export const savedPostsPageSize = 60;
+
+export async function loadPosts(client, roomId, userId, postId = null, { joinedRooms, savedPage } = {}) {
+  if (joinedRooms?.length === 0) return [];
+  const saved = savedPage !== undefined;
+  const fields = saved ? `${feedFields},bookmark:post_bookmarks!inner(post_id)` : feedFields;
+  let query = client.from('posts').select(fields).order('created_at', { ascending: false });
+  if (saved) {
+    const offset = savedPage * savedPostsPageSize;
+    query = query.order('id', { ascending: false }).range(offset, offset + savedPostsPageSize);
+  } else {
+    query = query.limit(60);
+  }
+  if (joinedRooms) query = query.in('room_id', joinedRooms);
   if (roomId) query = query.eq('room_id', roomId);
   if (postId) query = query.eq('id', postId);
   const { data: posts, error } = await query;

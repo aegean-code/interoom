@@ -145,6 +145,50 @@ Apply `20261201141147_student_globe_places.sql` and `20261201141148_student_glob
 
 All 102 automated tests and the production build pass. Desktop and 390px Chromium checks covered city pins, keyboard school selection, school visibility and filtering, Back and reload, and saving or removing a profile city against isolated SQL fixtures.
 
+## December roadmap — email delivery blocked on DNS (2026-12-02)
+
+The hosted database lists all three Student Globe migrations as applied under versions `20261201190617`, `20261201190631` and `20261201190640`. The December roadmap keeps the current cream, forest-green and terracotta palette and supersedes the earlier navy/blue refresh idea.
+
+Email rollout checks found no publicly resolvable Resend DKIM, SPF or feedback MX for `auth.interoom.org`. GoDaddy hosts the zone. The Resend domain dashboard requires sign-in to copy the provider's exact records. Once those records are published and Resend verifies the domain, configure a domain-restricted sending key in Supabase SMTP and use a designated test inbox for signup, resend and recovery. The updated `docs/auth-email-rollout.md` records the names and setup steps.
+
+Production public Auth settings show Google and email signup enabled and email confirmation required. The recovery and Google return pages responded successfully. All 19 focused Auth tests passed, including callback handling and cooldowns. Live delivery and successful email-link callbacks remain unverified. No production records, Auth settings, or migrations changed in this batch.
+
+## December roadmap — narrow-screen polish (2026-12-02)
+
+The signed-in header gives room search its own row on narrow screens. The menu, unread indicators and account control stay reachable, and the notification panel fits the viewport. Member tabs now use compact counts, and long handles and names wrap in member cards and private-message lists. Messaging rows show an inset keyboard focus outline.
+
+Changed `src/style.css`, `src/members.css` and `src/messaging.css` only in the app. The build and whitespace checks passed. Isolated Chromium checks verified 320px and 390px header layout, menu and notification controls, compact Members tabs, long names and keyboard focus in messaging, and inbox navigation. No production test records or schema changes. Next up is the admin analytics tab.
+
+## December roadmap — admin analytics (2026-12-02)
+
+Added Analytics to the existing admin panel. The dashboard shows current registered users, verified students, stored posts and pending reports. An inclusive UTC date range controls registrations, posting, public and private messaging, active private conversations, friend requests and acceptances, verification requests and chatroom rankings. Country statistics use recognized profile countries and group countries with fewer than three members.
+
+Daily, weekly and monthly active users count distinct confirmed accounts with a recorded interaction or signed-in visit in the 1, 7 or 30 days ending on the selected end date. Seven-day retention counts registrations with seven complete follow-up days and measures whether they returned on any of days 1 through 7. Historical activity uses stored interactions. Earlier passive visits, deleted records and acceptances without a retained record are unavailable. The browser records only an account's first visible signed-in visit per UTC day in a private table. Analytics returns aggregate counts without account identifiers, addresses, message contents or verification evidence.
+
+Changed `src/analytics.jsx`, `src/analytics.css`, `src/trust.jsx` and `src/main.jsx`. Additive migration `20261202095736_admin_analytics.sql` adds guarded RPCs, private activity counts and date indexes. All 107 tests and the production build passed. The browser checks used the real admin route with an isolated transport at 1280px and 390px and covered filters, chart values and denied access. The SQL tests in `tests/admin-analytics.test.js` cover permissions, aggregate accuracy, UTC boundaries, retention and visit deduplication.
+
+Supabase applied `admin_analytics` as hosted version `20261202100305`. A read-only database check matched the dashboard's registered-user total against Auth, confirmed a non-admin was denied, and confirmed anonymous clients cannot execute the RPC or read private visit rows. The security advisor reports the expected no-policy notice for private tables. Vercel built the feature-branch preview from `0f5f2b8`. The frontend awaits a production merge. Next is school-email evidence for the existing student verification workflow.
+
+## December roadmap — confirmed school email evidence (2026-12-02)
+
+Admins can manage approved domains and international-student eligibility criteria in **Admin → Verification → School email domains**. A student whose confirmed Interoom account email matches an active domain for their saved school can attach domain ownership as evidence. Reviewers see the domain and eligibility criteria. Another administrator must independently confirm eligibility before awarding a badge. Changes to the account email, confirmation, school or domain configuration are checked at review. The existing manual request, feedback, cancellation, shared duplicate protection and badge revocation remain available.
+
+Changed `src/trust.jsx`, `src/trust-api.js`, `src/trust.css` and `tests/trust.test.js`. Additive migration `20261202100313_school_email_verification.sql` adds the private domain registry and proof fields to the existing private request table. The private proof fingerprint stays in the database, and the raw address stays in Supabase Auth. The domain registry starts empty. Isolated Chromium covered domain changes, application, eligibility approval and the badge at 390px. All 110 tests and the production build passed, including address-change and unauthorized-access checks.
+
+Students using a different school address can apply manually. A separate address challenge still needs a verified sender and a server-side email integration after the Resend rollout. The next community batch will add optional room memberships and private post bookmarks to existing rooms.
+
+Supabase applied `school_email_verification` as hosted version `20261202100830`. A read-only check confirmed the admin queue and registry work, ordinary users are denied, and private proof fingerprints stay out of responses. The hosted check did not add any domain entries or make verification decisions.
+
+## December roadmap — room memberships and saved posts (2026-12-02)
+
+Members can join or leave existing rooms from the room heading and save or unsave a post from its actions. The main feed adds Joined rooms and Saved filters. Saved is paginated and can retrieve older posts beyond the recent feed. Joining is optional. Existing posts and room chats remain accessible as before, and notification links still load the exact post. Hidden posts stay out of the saved feed.
+
+Changed `src/main.jsx`, `src/community.js`, `src/posts.js`, `src/style.css`, `tests/posts.test.js` and `tests/community-memberships-bookmarks.test.js`. Additive migration `20261202100816_community_memberships_bookmarks.sql` adds owner-only membership and bookmark tables. It does not create any memberships or bookmarks. All 115 tests and the production build passed. Isolated Chromium at 1280px and 390px covered joining and leaving, the Joined filter, saving and unsaving, older bookmarks, refresh, and exact-post links.
+
+Supabase applied `community_memberships_bookmarks` as hosted version `20261202101158`. The hosted check confirmed row security, denial of anonymous reads and denial of client-supplied owner IDs for both tables.
+
+Next community work includes server-side post search, trending, richer threads, scoped room moderation and additional topics. Later discovery, school communities, founding badges, language exchange, study groups and profile customization are still queued in roadmap order.
+
 ## Required registration and campus locations (2026-12-03)
 
 Based on `main` at `fefc462`. New email registrations choose a country and a school or university before creating an account. Email and Google identities both finish registration through the same validated database transaction. Returning sessions resume unfinished registration. Supabase takes a private snapshot of all existing Auth identities when the migration runs, including accounts with incomplete profiles and pre-existing Google users. Those accounts keep their current access and can optionally link a campus. Registering or linking a campus does not grant a Verified Student badge.
@@ -157,4 +201,12 @@ Files include `src/registration.jsx`, `src/auth.js`, `src/community.js`, `src/ma
 
 Validation passed for all 110 automated tests, the production build, and desktop and mobile Chromium against the actual application and isolated Postgres using substitute Auth, REST and Realtime transports. Browser checks covered email and Google entry, required fields, refresh and direct-link gating, wheel and pinch zoom, drag, campus drill-down, and the admin location queue. Both migrations also passed the registration and campus suite over the three roadmap migrations present in hosted Supabase.
 
-The additive migrations `20261203040251_required_registration.sql` and `20261203040949_verified_campus_globe.sql` were applied to isolated databases for verification. Production remains on its current release. Apply both migrations in order immediately before the matching Vercel release so the legacy signup UI and the server gate overlap as briefly as possible. Supabase’s existing email transport and Google production callback need a hosted smoke test with owner-controlled accounts. No new geocoding credentials are needed.
+The additive migrations are present in production as `20261203042500_required_registration` and `20261203042514_verified_campus_globe`. PR #14 merged as `f488c0f` and Vercel marked that production deployment Ready. Supabase’s existing email transport and the new registration path through the Google production callback still need a hosted smoke test with owner-controlled accounts. No new geocoding credentials are needed.
+
+## Roadmap integration with registration (2026-12-03)
+
+PR #13 was reconciled with `main` at `f488c0f`. The combined frontend retains the registration gate and Institution locations tab and adds the roadmap’s Analytics and school-email review controls, optional room memberships, saved posts, and mobile fixes. The conflict resolutions are in `src/main.jsx` and `src/trust.jsx`. Membership and school-email test fixtures now create legacy identities before the registration snapshot.
+
+All 123 automated tests and the production build passed. Isolated Chromium checked the combined admin tabs, school-email controls, room joining and saved posts, Globe drill-down and Back, and the 390px registration gate. Hosted read-only checks confirmed all three roadmap migrations, the expected grants and row security, and the restrictive registration policies on memberships and bookmarks. The production migration IDs above differ from their local filenames, so the release does not replay existing migrations.
+
+The Resend checks and remaining owner steps are in [Authentication email delivery](docs/auth-email-rollout.md). Live signup and recovery delivery remain unverified.

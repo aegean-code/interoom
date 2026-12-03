@@ -1,13 +1,15 @@
-import React, { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
-  ArrowLeft, ArrowRight, ArrowUpRight, Compass, Flag, Globe2, GraduationCap, Hash, Heart, ShieldCheck,
+  ArrowLeft, ArrowRight, ArrowUpRight, Bookmark, Compass, Flag, Globe2, GraduationCap, Hash, Heart, ShieldCheck,
   Mail, Menu, MessageCircle, Pause, Play, Plus, Search, Send, Trash2, Users, X,
 } from 'lucide-react';
 import {
-  addEntry, deleteEntry, getAdminStatus, getMessages, getPosts, getProfile, getRegistrationStatus, getReplies,
-  reportEntry, saveOptionalRegistration, saveProfile, saveRegistration, searchInstitutions, setReaction, supabase,
+  addEntry, deleteEntry, getAdminStatus, getMessages, getPostBookmarks, getPosts, getProfile,
+  getRegistrationStatus, getReplies, getRoomMemberships, reportEntry, saveOptionalRegistration,
+  saveProfile, saveRegistration, searchInstitutions, setPostBookmark, setReaction, setRoomMembership, supabase,
 } from './community';
+import { savedPostsPageSize } from './posts';
 import { roomById, rooms } from './rooms';
 import { currentRoute, roomUrl } from './routing';
 import { AmbassadorBadge, AmbassadorDirectory } from './ambassadors';
@@ -23,6 +25,7 @@ import './style.css';
 const GlobePage = lazy(() => import('./student-globe'));
 const timestamp = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 const kinds = { posts: 'post', replies: 'reply', messages: 'message' };
+const feedFilters = [['recent', 'Recent'], ['joined', 'Joined rooms'], ['saved', 'Saved']];
 
 function useResource(load) {
   const [result, setResult] = useState({ load: null });
@@ -368,7 +371,7 @@ function Replies({ post, refreshPosts, ...actions }) {
   );
 }
 
-function Post({ post, refresh, onRoom, initiallyExpanded = false, ...actions }) {
+function Post({ post, refresh, onRoom, initiallyExpanded = false, canSave, saved, refreshBookmarks, ...actions }) {
   const [expanded, setExpanded] = useState(initiallyExpanded);
   const { run, pending, error } = useAction();
 
@@ -385,6 +388,10 @@ function Post({ post, refresh, onRoom, initiallyExpanded = false, ...actions }) 
           run(async () => { await setReaction(post, actions.userId); await refresh(); });
         }}><Heart size={17} fill={post.liked ? 'currentColor' : 'none'} />{post.reactionCount || 'Like'}</button>
         <button aria-expanded={expanded} onClick={() => setExpanded(!expanded)}><MessageCircle size={17} />{post.replyCount ? `${post.replyCount} ${post.replyCount === 1 ? 'reply' : 'replies'}` : 'Reply'}</button>
+        {canSave && <button type="button" className="post-save" aria-pressed={saved === true} aria-label={saved ? 'Remove saved post' : 'Save post'} disabled={pending || saved === undefined} onClick={() => run(async () => {
+          await setPostBookmark(post.id, !saved);
+          await refreshBookmarks();
+        }, 'Couldn’t update your saved posts. Try again.')}><Bookmark size={17} fill={saved ? 'currentColor' : 'none'} />{saved ? 'Saved' : 'Save'}</button>}
         <EntryControls entry={post} table="posts" onDelete={refresh} {...actions} />
       </div>
       {error && <p className="error" role="alert">{error}</p>}
@@ -393,24 +400,61 @@ function Post({ post, refresh, onRoom, initiallyExpanded = false, ...actions }) 
   );
 }
 
-function Feed({ roomId, query, member, onRoom, postId, markRoomRead, ...actions }) {
-  const load = useCallback(() => member ? getPosts(roomId, actions.userId, postId) : Promise.resolve([]), [member, roomId, actions.userId, postId]);
+function Feed({ roomId, query, member, onRoom, postId, markRoomRead, filter, memberships, canSave, ...actions }) {
+  const [page, setPage] = useState(0);
+  const savedFeed = filter === 'saved';
+  const joinedFeed = filter === 'joined';
+  const joinedRooms = joinedFeed ? memberships.items : undefined;
+  const load = useCallback(() => member && (!joinedFeed || joinedRooms) ? getPosts(roomId, actions.userId, postId, {
+    joinedRooms, savedPage: savedFeed ? page : undefined,
+  }) : Promise.resolve([]), [member, roomId, actions.userId, postId, joinedFeed, joinedRooms, savedFeed, page]);
   const resource = useResource(load);
+  const bookmarkIds = useMemo(() => canSave && !savedFeed ? resource.items?.map(post => post.id) : null, [canSave, savedFeed, resource.items]);
+  const loadBookmarks = useCallback(() => bookmarkIds?.length ? getPostBookmarks(bookmarkIds) : Promise.resolve([]), [bookmarkIds]);
+  const bookmarks = useResource(loadBookmarks);
   useRoomReadMarker(!query && !postId ? roomId : null, 'posts', resource.error ? null : resource.items?.[0]?.id, markRoomRead);
   const term = query.trim().toLowerCase();
-  const posts = resource.items?.filter(post => [post.body, post.profile?.name, roomById[post.room_id]?.name]
+  const items = savedFeed ? resource.items?.slice(0, savedPostsPageSize) : resource.items;
+  const posts = items?.filter(post => [post.body, post.profile?.name, roomById[post.room_id]?.name]
     .some(value => value?.toLowerCase().includes(term)));
 
   if (!member) return <div className="signin-state"><h3>Join the conversation</h3><p>Sign in to read posts, ask a question, or share something with other students.</p><button className="primary" onClick={actions.requireProfile}>Sign in or create an account <ArrowRight size={15} /></button></div>;
 
+  if (joinedFeed && (memberships.error || !joinedRooms)) return <Status resource={memberships} />;
+  const emptyMessage = postId ? 'This post is no longer available.'
+    : term ? 'No matching posts.'
+    : savedFeed ? (page ? 'No saved posts on this page.' : 'No saved posts yet.')
+    : joinedFeed ? (joinedRooms.length ? 'No posts in your joined rooms yet.' : 'Join a room to see its posts here.')
+    : 'No posts in this room yet.';
+
   return (
     <div className="feed">
       <Status resource={resource} />
+      {bookmarks.error && <p className="error" role="status">Couldn’t load your saved posts. <button className="text-button" onClick={bookmarks.refresh}>Try again</button></p>}
       {postId && <button className="text-button" onClick={() => onRoom(roomId, 'posts')}>All posts in this room</button>}
-      {posts?.length === 0 && <p className="state">{postId ? 'This post is no longer available.' : term ? 'No matching posts.' : 'No posts in this room yet.'}</p>}
-      {posts?.map(post => <Post key={post.id} post={post} refresh={resource.refresh} onRoom={onRoom} initiallyExpanded={Boolean(postId)} {...actions} />)}
+      {posts?.length === 0 && <p className="state">{emptyMessage}</p>}
+      {posts?.map(post => <Post key={post.id} post={post} refresh={resource.refresh} onRoom={onRoom} initiallyExpanded={Boolean(postId)}
+        canSave={canSave} saved={savedFeed ? true : bookmarks.items?.includes(post.id)} refreshBookmarks={savedFeed ? resource.refresh : bookmarks.refresh} {...actions} />)}
+      {savedFeed && (page > 0 || resource.items?.length > savedPostsPageSize) && <nav className="pagination" aria-label="Saved posts pages">
+        <button className="text-button" disabled={page === 0} onClick={() => setPage(value => value - 1)}>Previous</button>
+        <span>Page {page + 1}</span>
+        <button className="text-button" disabled={!(resource.items?.length > savedPostsPageSize)} onClick={() => setPage(value => value + 1)}>Next</button>
+      </nav>}
     </div>
   );
+}
+
+function RoomMembership({ roomId, memberships }) {
+  const { run, pending, error } = useAction();
+  const joined = memberships.items?.includes(roomId);
+  return <div className="room-membership">
+    {memberships.error ? <button className="text-button" onClick={memberships.refresh}>Retry loading your membership</button>
+      : <button type="button" className="text-button" disabled={pending || joined === undefined} onClick={() => run(async () => {
+        await setRoomMembership(roomId, !joined);
+        await memberships.refresh();
+      }, 'Couldn’t update your membership. Try again.')}>{joined ? 'Leave room' : 'Join room'}</button>}
+    {error && <p className="error" role="alert">{error}</p>}
+  </div>;
 }
 
 function Chat({ roomId, member, markRoomRead, ...actions }) {
@@ -495,16 +539,48 @@ function App() {
   const [admin, setAdmin] = useState(null);
   const [roleError, setRoleError] = useState(false);
   const [roleRetry, setRoleRetry] = useState(0);
+  const [feedPreference, setFeedPreference] = useState(null);
   const userId = sessionUser?.id;
   const registration = registrationState?.userId === userId ? registrationState?.status : null;
   const member = Boolean(userId && registration?.complete);
   const needsOnboarding = registration?.required && !registration.complete;
   const room = roomById[roomId];
   const specialView = ['ambassadors', 'admin', 'messages', 'members', 'verification', 'globe'].includes(view);
+  const activityUserId = sessionUser?.email_confirmed_at && !sessionUser.is_anonymous ? userId : null;
   const canMessage = Boolean(member && sessionUser?.email_confirmed_at && profile);
+  const filter = canMessage && !roomId && !postId && feedPreference?.userId === userId ? feedPreference.filter : 'recent';
+  const loadMemberships = useCallback(() => canMessage && !specialView ? getRoomMemberships() : Promise.resolve([]), [canMessage, specialView, userId]);
+  const memberships = useResource(loadMemberships);
   const inbox = useMessaging(canMessage ? userId : null);
   const notifications = useNotifications(canMessage ? userId : null);
   const roomUnread = (id, tab) => notifications.rooms.filter(item => item.room_id === id && (!tab || item.view === tab)).reduce((sum, item) => sum + Number(item.unread_count), 0);
+
+  useEffect(() => {
+    if (!activityUserId || !supabase) return;
+    const controller = new AbortController();
+    let recordedDay;
+    let pending = false;
+    async function recordVisit() {
+      const day = new Date().toISOString().slice(0, 10);
+      if (document.hidden || pending || recordedDay === day) return;
+      pending = true;
+      try {
+        const { error } = await supabase.rpc('record_member_activity').abortSignal(controller.signal);
+        if (!error) recordedDay = day;
+      } catch { /* Retry on the next visit or when connectivity returns. */ }
+      finally { pending = false; }
+    }
+    recordVisit();
+    window.addEventListener('focus', recordVisit);
+    window.addEventListener('online', recordVisit);
+    document.addEventListener('visibilitychange', recordVisit);
+    return () => {
+      controller.abort();
+      window.removeEventListener('focus', recordVisit);
+      window.removeEventListener('online', recordVisit);
+      document.removeEventListener('visibilitychange', recordVisit);
+    };
+  }, [activityUserId]);
 
   useEffect(() => {
     let active = true;
@@ -564,6 +640,7 @@ function App() {
     if (destination.origin !== window.location.origin) { window.location.assign(destination.href); return; }
     window.history.pushState(null, '', destination.href);
     setRoute({ ...currentRoute(destination), roomId: nextRoom, view: nextView });
+    setFeedPreference(null);
     setQuery('');
     setMobile(false);
     if (nextView === 'globe' || nextCountry || place?.editProfile) window.scrollTo(0, 0);
@@ -584,10 +661,12 @@ function App() {
   }
 
   useEffect(() => {
-    const update = () => setRoute(currentRoute(window.location));
+    const update = () => { setRoute(currentRoute(window.location)); setFeedPreference(null); };
     window.addEventListener('popstate', update);
     return () => window.removeEventListener('popstate', update);
   }, []);
+
+  useEffect(() => { setFeedPreference(null); }, [userId]);
 
   function requireProfile() {
     if (profileError) {
@@ -674,6 +753,7 @@ function App() {
           </section> : <div className="page-intro">
             <button className="text-button back" onClick={() => navigate(null)}><ArrowLeft size={15} /> All conversations</button>
             <h1>{room.name}</h1><p>{room.description}</p>
+            {canMessage && <RoomMembership key={room.id} roomId={room.id} memberships={memberships} />}
           </div>}
 
           {!supabase && <p className="demo-note">Interoom is being connected. Accounts and conversations will be available shortly.</p>}
@@ -691,10 +771,13 @@ function App() {
                 ) : <h2>Recent conversations</h2>}
                 {view === 'posts' && <button className="primary" onClick={() => profile ? setModal('compose') : requireProfile()}><Plus size={17} /> New post</button>}
               </div>
+              {canMessage && !room && !postId && <nav className="view-switch personal-feed-switch" aria-label="Post filters">
+                {feedFilters.map(([value, label]) => <button key={value} aria-pressed={filter === value} onClick={() => setFeedPreference({ userId, filter: value })}>{label}</button>)}
+              </nav>}
               {view === 'chat' ? (
                 <Chat key={roomId} roomId={roomId} member={member} markRoomRead={notifications.readRoom} {...actions} />
               ) : (
-                <Feed key={`${userId}:${roomId}:${revision}:${postId}`} roomId={roomId} query={query} postId={postId} member={member} onRoom={navigate} markRoomRead={notifications.readRoom} {...actions} />
+                <Feed key={`${userId}:${roomId}:${revision}:${postId}:${filter}`} roomId={roomId} query={query} postId={postId} member={member} filter={filter} memberships={memberships} canSave={canMessage} onRoom={navigate} markRoomRead={notifications.readRoom} {...actions} />
               )}
             </section>
 

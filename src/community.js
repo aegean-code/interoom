@@ -23,9 +23,24 @@ export async function saveProfile(id, profile, exists) {
   else await data(await supabase.from('profiles').insert({ id, ...profile }));
   return getProfile(id);
 }
-export async function getPosts(roomId, userId, postId = null) {
-  return loadPosts(supabase, roomId, userId, postId);
+export async function getPosts(roomId, userId, postId = null, options) {
+  return loadPosts(supabase, roomId, userId, postId, options);
 }
+export async function getRoomMemberships() {
+  const rows = await data(await supabase.from('room_memberships').select('room_id'));
+  return rows.map(row => row.room_id);
+}
+export async function getPostBookmarks(postIds) {
+  const rows = await data(await supabase.from('post_bookmarks').select('post_id').in('post_id', postIds));
+  return rows.map(row => row.post_id);
+}
+async function setPersonalItem(table, column, id, enabled) {
+  if (!enabled) return data(await supabase.from(table).delete().eq(column, id));
+  const result = await supabase.from(table).insert({ [column]: id });
+  if (result.error?.code !== '23505') return data(result);
+}
+export const setRoomMembership = (roomId, joined) => setPersonalItem('room_memberships', 'room_id', roomId, joined);
+export const setPostBookmark = (postId, saved) => setPersonalItem('post_bookmarks', 'post_id', postId, saved);
 export async function getReplies(postId) {
   return data(await supabase.from('replies').select(`id,author_id,body,created_at,${authors}`).eq('post_id', postId).order('created_at').limit(100));
 }

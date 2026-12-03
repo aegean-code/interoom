@@ -8,21 +8,22 @@
 .dm-connection { font-size:12px; color:var(--muted); padding:0 20px 12px; margin:0; border-bottom:1px solid var(--line); }
 .dm-person,.dm-conversation { display:flex; width:100%; gap:12px; padding:18px 16px; border:0; border-bottom:1px solid var(--line); background:transparent; color:inherit; align-items:center; text-align:left; }
 .dm-person:hover,.dm-conversation:hover { background:#f4f1e9; }
+.dm-person:focus-visible,.dm-conversation:focus-visible { outline-offset:-3px; }
 .dm-selected { background:var(--accent-soft); box-shadow:inset 3px 0 var(--accent); }
 .dm-avatar { display:inline-grid; place-items:center; width:42px; height:42px; flex-shrink:0; border-radius:50%; background:#e7ebdf; color:#36563c; font-size:14px; font-weight:600; }
-.dm-preview { min-width:0; flex:1; }
+.dm-preview { min-width:0; flex:1; overflow-wrap:anywhere; }
 .dm-preview strong,.dm-person strong { display:block; font-size:14px; margin-bottom:5px; }
 .dm-preview small { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--muted); font-size:14px; }
 .dm-preview time,.dm-person small { display:block; color:var(--muted); font-size:12px; margin-top:6px; }
-.dm-person>span:nth-child(2) { flex:1; min-width:0; }
+.dm-person>span:nth-child(2) { flex:1; min-width:0; overflow-wrap:anywhere; }
 .dm-empty,.dm-welcome { display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:40px 22px; color:var(--muted); }
 .dm-empty h3,.dm-welcome h2 { color:#263b32; font-weight:500; margin:18px 0 10px; }
 .dm-empty p,.dm-welcome p { font-size:16px; line-height:1.6; }
 .dm-welcome small { max-width:300px; line-height:1.7; font-size:14px; }
 .dm-thread { display:flex; flex-direction:column; min-height:0; min-width:0; position:relative; }
 .dm-thread-heading { border-bottom:1px solid var(--line); padding:16px 20px; }
-.dm-thread-heading>div { flex:1; min-width:0; }
-.dm-thread-heading h2 { font-size:16px; margin:0 0 3px; overflow-wrap:anywhere; }
+.dm-thread-heading>div { flex:1; min-width:0; overflow-wrap:anywhere; }
+.dm-thread-heading h2 { font-size:16px; margin:0 0 3px; }
 .dm-thread-heading span,.dm-thread-heading small { font-size:12px; color:var(--muted); margin-right:8px; }
 .dm-thread-heading small.dm-online { color:#33784a; }
 .dm-thread-heading .dm-avatar { font-size:14px; }
