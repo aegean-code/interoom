@@ -43,22 +43,25 @@ function ProfileDetails({ userId, initial, save, cancel, editBasic }) {
 
 export function MembersPage({
   userId, eligible, signIn, openConversation, countryCode = null, cityId = null, schoolName = null, clearCountry,
-  startEditing = false, clearProfileEdit, campus = null, profileLocationKey, editBasic = signIn, api = membersApi, messageApi = messagingApi,
+  startEditing = false, editDetails = false, startRecommended = false, clearRecommendations, clearProfileEdit,
+  campus = null, profileLocationKey, editBasic = signIn, api = membersApi, messageApi = messagingApi,
 }) {
-  const placeKey = JSON.stringify([countryCode, cityId, schoolName]);
-  const [directory, setDirectory] = useState({ placeKey, section: 'discover', draft: '', query: '', page: 0 });
-  const [profileTab, setProfileTab] = useState(startEditing ? 'globe' : null);
-  const [profileLink, setProfileLink] = useState(startEditing);
+  const placeKey = JSON.stringify([countryCode, cityId, schoolName, startRecommended]);
+  const [directory, setDirectory] = useState({ placeKey, section: startRecommended ? 'recommended' : 'discover', draft: '', query: '', page: 0 });
+  const requestedProfileTab = editDetails ? 'details' : startEditing ? 'globe' : null;
+  const [profileTab, setProfileTab] = useState(requestedProfileTab);
+  const [profileLink, setProfileLink] = useState(requestedProfileTab);
   const [data, setData] = useState(null), [pending, setPending] = useState(false), [error, setError] = useState('');
   const request = useRef(0), busy = useRef(false);
   const { section, draft, query, page, match = 'all' } = directory;
   if (directory.placeKey !== placeKey) {
-    setDirectory({ placeKey, section: countryCode ? 'discover' : section, draft: '', query: '', page: 0 });
+    const nextSection = countryCode ? 'discover' : startRecommended ? 'recommended' : section;
+    setDirectory({ placeKey, section: nextSection, draft: '', query: '', page: 0 });
     setError('');
   }
-  if (profileLink !== startEditing) {
-    setProfileLink(startEditing);
-    if (startEditing) setProfileTab('globe');
+  if (profileLink !== requestedProfileTab) {
+    setProfileLink(requestedProfileTab);
+    if (requestedProfileTab) setProfileTab(requestedProfileTab);
   }
   const country = section === 'discover' ? countryCode : null;
   const city = country ? cityId : null;
@@ -103,6 +106,7 @@ export function MembersPage({
     setDirectory({ placeKey, section: next, draft: '', query: '', page: 0 });
     setError('');
     if (countryCode && next !== 'discover') clearCountry();
+    if (startRecommended && next !== 'recommended') clearRecommendations?.();
   }
   async function act(action) {
     if (busy.current) return;
@@ -112,7 +116,7 @@ export function MembersPage({
   }
   function closeProfile() {
     setProfileTab(null);
-    if (startEditing) clearProfileEdit?.();
+    if (requestedProfileTab) clearProfileEdit?.();
   }
   const header = <div className="member-page-heading"><div className="page-intro"><span className="welcome-eyebrow">Different places. Familiar faces.</span><h1>Find your people.</h1><p>Meet fellow students, find shared interests, and keep in touch.</p></div>{eligible && <button className="account" aria-expanded={Boolean(profileTab)} disabled={!profileTab && !visible?.own} onClick={() => profileTab ? closeProfile() : setProfileTab('details')}>My profile</button>}</div>;
   if (!userId || !eligible) return <section>{header}<div className="join-state"><Users size={32} /><h2>Make a connection.</h2><p>Sign in with a verified account and complete your profile to meet other members.</p><button className="primary" onClick={signIn}>Sign in or complete profile</button></div></section>;

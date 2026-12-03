@@ -240,3 +240,13 @@ Draft PR #16 depends on PR #15 and has a successful Vercel preview build. [Inter
 Members → For you recommends discoverable accounts with shared interests, languages, academic subjects, international experiences, discoverable mutual friends, or shared discussion rooms. Each card explains its matches and the tab has search and match-type filters. Established friendships and pending requests remain in their own tabs. The deterministic ranking rotates equal-score matches weekly. Shared room matches require both students to opt in and exclude Campus memberships.
 
 Migration `20261203133050_member_recommendations.sql` adds optional fields and owner settings to the existing member details and guarded RPCs for profile editing and recommendations. Existing profile fields stay compatible with older clients. Changes are in `src/members.jsx`, `src/members-api.js`, `src/members.css`, and the Members SQL and browser suites. All 132 automated tests and the production build passed. Desktop and 390px Chromium against isolated PostgreSQL verified profile edits, recommendation explanations and filtering, and regular discovery. The batch is staged for review with the welcome changes. Apply the migration before enabling the new frontend in production.
+
+## December roadmap — optional welcome after registration (2026-12-03)
+
+After a new student finishes the required registration, Getting started links to profile photos, interests and languages, the student's Campus community when available, recommended students, and the room directory. Students can skip to the current homepage or return from their account profile. The checklist reads existing profile and membership data to reflect saved progress. Existing accounts keep their registration exemption.
+
+Files are `src/getting-started.jsx`, `src/getting-started.css`, and the existing avatar, registration, Members and routing integrations. No additional database migration is needed. All 133 automated tests and the production build passed. Chromium checked the post-registration flow for email and Google identities with isolated Auth responses, the legacy-account exemption, skip and resume, all five destinations, saved profile details, and a 390px layout.
+
+## Remaining December roadmap
+
+The next batch is the existing Posts feed. It needs server-side search, activity-based sorting and trending, better threading and long-discussion pagination, and community filters. Campus pilot posts already support pinned announcements and school-scoped moderation. Founding Member badges, language exchange, and study groups and events remain queued after Posts. Continue to track the separate Resend verification and delivery work in the [email rollout guide](docs/auth-email-rollout.md).

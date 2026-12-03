@@ -13,7 +13,7 @@ export function AvatarProvider({ children, api: suppliedApi }) {
   const changed = (id, path) => setOverrides(old => ({ ...old, [id]: path }));
   return <PhotoContext.Provider value={{ api, overrides, changed }}>{children}</PhotoContext.Provider>;
 }
-function usePhotoPath(userId, path) {
+export function usePhotoPath(userId, path) {
   const context = useContext(PhotoContext);
   return { ...context, path: Object.hasOwn(context.overrides, userId) ? context.overrides[userId] : path || null };
 }
