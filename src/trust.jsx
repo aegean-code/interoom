@@ -83,7 +83,7 @@ export function StudentVerification({ userId, eligible, signIn, editProfile = si
 }
 
 const labels = { approve: 'Approve verification', reject: 'Decline request', revoke: 'Revoke badge', hide: 'Hide content', restore: 'Restore content', resolve: 'Mark reviewed', dismiss: 'Dismiss report' };
-function ReviewCard({ kind, item, userId, api, onChanged }) {
+export function ReviewCard({ kind, item, userId, api, onChanged, campus = false }) {
   const [decision, setDecision] = useState(''), [note, setNote] = useState(''), [confirmed, setConfirmed] = useState(false);
   const [pending, setPending] = useState(false), [error, setError] = useState(''); const busy = useRef(false);
   const verification = kind === 'verification', own = verification && item.user_id === userId;
@@ -92,8 +92,9 @@ function ReviewCard({ kind, item, userId, api, onChanged }) {
   const actions = verification ? item.status === 'pending' ? [...(canApprove ? ['approve'] : []), 'reject'] : item.status === 'approved' ? ['revoke'] : []
     : [...(item.content_available ? [item.hidden ? 'restore' : 'hide'] : []), ...(item.status === 'pending' ? ['resolve','dismiss'] : [])];
   const website = schoolWebsite(item.school_website);
-  return <article className="trust-card" aria-label={verification ? `Verification for ${item.name}` : `Report about ${item.author_name || 'Deleted member'}`}>
-    <header><div><h2>{verification ? item.name : item.author_name || 'Deleted member'}</h2><small>{new Date(item.created_at).toLocaleString()}</small></div><span className={`trust-pill ${item.status}`}>{item.status}</span></header>
+  const title = verification ? item.name : campus ? `Reported ${item.kind}` : item.author_name || 'Deleted member';
+  return <article className="trust-card" aria-label={verification ? `Verification for ${item.name}` : campus ? title : `Report about ${title}`}>
+    <header><div><h2>{title}</h2><small>{new Date(item.created_at).toLocaleString()}</small></div><span className={`trust-pill ${item.status}`}>{item.status}</span></header>
     {verification ? <>
       <p><strong>School: </strong>{item.school}</p>
       {!schoolEmail && <p><strong>Account email: </strong>{item.email || 'Not available'}</p>}
@@ -105,14 +106,14 @@ function ReviewCard({ kind, item, userId, api, onChanged }) {
       <p className="trust-copy">{item.explanation}</p>
       {item.status === 'pending' && <p className="trust-hint">Confirm current school affiliation and international student eligibility through independently trusted evidence. A confirmed email establishes ownership of that address.</p>}
     </> : <>
-      <p><strong>{item.kind === 'dm' ? 'Reported private message' : item.kind === 'message' ? 'Room chat message' : item.kind === 'reply' ? 'Reply' : 'Post'}</strong> · Reported by {item.reporter_name || 'Deleted member'}{item.hidden && ' · Content hidden'}</p>
+      {campus ? (item.hidden && <p>Content hidden</p>) : <p><strong>{item.kind === 'dm' ? 'Reported private message' : item.kind === 'message' ? 'Room chat message' : item.kind === 'reply' ? 'Reply' : 'Post'}</strong> · Reported by {item.reporter_name || 'Deleted member'}{item.hidden && ' · Content hidden'}</p>}
       <p><strong>Reason: </strong>{item.reason}</p><blockquote className="trust-copy">{item.body_snapshot || 'Content was already unavailable when this report was imported.'}</blockquote>
       {item.kind === 'dm' && <p className="trust-hint">Only the reported message is shown. Reviewing or dismissing records your decision; it does not delete the message or restrict an account.</p>}
       {item.kind !== 'dm' && !item.content_available && <p>Original content has been deleted. The report snapshot remains available for review.</p>}
     </>}
     {item.review_note && <p><strong>Last review: </strong>{item.review_note}</p>}
     {item.history?.length > 0 && <details className="trust-history"><summary>Review history ({item.history.length})</summary><ol>{item.history.map(event => <li key={event.id}><strong>{labels[event.action] || event.action.replaceAll('_',' ')}</strong> · {new Date(event.created_at).toLocaleString()}<p>{event.note}</p></li>)}</ol></details>}
-    {own ? <p>Another admin must review your verification request.</p> : actions.length > 0 && <form className="trust-form" onSubmit={async e => {
+    {own ? <p>Another admin must review your verification request.</p> : item.may_review === false ? <p>Another moderator must review this report.</p> : actions.length > 0 && <form className="trust-form" onSubmit={async e => {
       e.preventDefault(); if (busy.current || !actions.includes(decision) || (decision === 'approve' && !confirmed)) return; busy.current = true; setPending(true); setError('');
       try { await api.review(kind,item,decision,note,confirmed); setDecision(''); setNote(''); setConfirmed(false); await onChanged(); }
       catch (e) { setError(trustError(e)); } finally { busy.current = false; setPending(false); }
@@ -237,7 +238,7 @@ export function AdminPanel(props) {
     ['campuses', 'Institution locations'], ['analytics', 'Analytics'],
   ].map(([value, label]) => <button key={value} aria-pressed={tab === value} onClick={() => setTab(value)}>{label}</button>)}</nav>
     {tab === 'users' && <AmbassadorAdmin {...props} />}
-    {tab === 'campuses' && <CampusAdmin key={props.userId} />}
+    {tab === 'campuses' && <CampusAdmin key={props.userId} openCampus={props.openCampus} />}
     {tab === 'analytics' && <AdminAnalytics key={props.userId} />}
     {['verification', 'report'].includes(tab) && <TrustAdmin key={`${tab}:${props.userId}`} kind={tab} userId={props.userId} />}
   </>;

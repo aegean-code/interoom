@@ -1,4 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Status, useAction, useResource } from './async-ui';
+import { campusApi } from './campus-api';
 import { supabase } from './community';
 import { trustError } from './trust-api';
 
@@ -88,7 +90,46 @@ function CampusReview({ campus, onSaved }) {
   </form>;
 }
 
-export function CampusAdmin() {
+function CampusCommunitySettings({ institution, openCampus }) {
+  const [description, setDescription] = useState(null);
+  const { run, pending, error } = useAction();
+  const load = useCallback(() => campusApi.directory(institution), [institution]);
+  const resource = useResource(load);
+  const community = resource.items?.[0];
+  return <section className="trust-form" aria-label="Campus community settings">
+    <h3>Campus community</h3>
+    <Status resource={resource} />
+    {resource.items && <>
+      <form className="trust-form" onSubmit={event => {
+        event.preventDefault();
+        run(async () => {
+          await campusApi.enable(institution, description ?? community?.description ?? '');
+          setDescription(null);
+          await resource.refresh();
+        }, trustError);
+      }}>
+        <label>School information (optional)<textarea rows={3} maxLength={500} value={description ?? community?.description ?? ''} onChange={event => setDescription(event.target.value)} /></label>
+        <div className="dialog-actions">
+          <button className="account" disabled={pending}>{community ? 'Save school information' : 'Enable Campus community'}</button>
+          {community && <button type="button" className="text-button" onClick={() => openCampus(institution)}>Open community</button>}
+        </div>
+      </form>
+      {error && <p className="error" role="alert">{error}</p>}
+    </>}
+  </section>;
+}
+
+function CampusAdminRow({ campus, openCampus, onSaved }) {
+  const [expanded, setExpanded] = useState(false);
+  return <details className="trust-card" onToggle={event => setExpanded(event.currentTarget.open)}>
+    <summary>{campus.name} · {[campus.campus, campus.city, countryNames.of(campus.country_code)].filter(Boolean).join(' · ')}</summary>
+    <p>{campus.location_verified_at ? 'Location verified' : campus.listed ? 'Listed, location pending' : 'Awaiting review'}</p>
+    <CampusReview campus={campus} onSaved={onSaved} />
+    {expanded && campus.listed && openCampus && <CampusCommunitySettings institution={campus.id} openCampus={openCampus} />}
+  </details>;
+}
+
+export function CampusAdmin({ openCampus }) {
   const [draft, setDraft] = useState('');
   const [search, setSearch] = useState('');
   const [pendingOnly, setPendingOnly] = useState(true);
@@ -126,11 +167,8 @@ export function CampusAdmin() {
     {!visible && <p role="status">Loading institutions…</p>}
     {visible?.error && <p role="alert">Couldn’t load institutions. <button className="text-button" onClick={() => setRevision(v => v + 1)}>Try again</button></p>}
     {visible?.items?.length === 0 && <p>No matching institutions.</p>}
-    {visible?.items?.slice(0, 25).map(campus => <details className="trust-card" key={`${campus.id}:${campus.location_version}`}>
-      <summary>{campus.name} · {[campus.campus, campus.city, countryNames.of(campus.country_code)].filter(Boolean).join(' · ')}</summary>
-      <p>{campus.location_verified_at ? 'Location verified' : campus.listed ? 'Listed, location pending' : 'Awaiting review'}</p>
-      <CampusReview campus={campus} onSaved={() => { setSaved(true); setRevision(v => v + 1); }} />
-    </details>)}
+    {visible?.items?.slice(0, 25).map(campus => <CampusAdminRow key={`${campus.id}:${campus.location_version}`} campus={campus} openCampus={openCampus}
+      onSaved={() => { setSaved(true); setRevision(v => v + 1); }} />)}
     {(page > 0 || visible?.items?.length > 25) && <div className="view-switch" aria-label="Institution pages">
       <button disabled={!page} onClick={() => setPage(n => n - 1)}>Previous</button>
       <button disabled={!(visible?.items?.length > 25)} onClick={() => setPage(n => n + 1)}>Next</button>

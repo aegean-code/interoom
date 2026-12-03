@@ -218,3 +218,17 @@ The existing country and city drill-down now includes verified public campuses i
 Files are `src/student-globe.jsx`, `src/student-globe.css`, `src/globe-map.jsx`, `src/globe-map.css`, `tests/registration.test.js`, and `tests/members.test.js`. Migration `20261203131118_public_campus_globe.sql` extends the existing Globe RPCs with public catalog entries. The existing thresholded school list remains available for older clients. The migration adds no campus records and uses only previously reviewed coordinates.
 
 All 124 automated tests and the production build passed. Chromium at 1280px and 390px verified a campus-only country, search, city selection, clicking a campus dot, the member-directory gate, zoom, reset and Back. The new migration was validated in isolated PostgreSQL. The Globe changes are on the feature branch for review. Apply the named migration before releasing them to production.
+
+PR #15 is ready for review and has a successful Vercel preview build. The hosted Supabase schema still needs the new migration for the preview to return the expanded campus catalog. [Student Globe pull request](https://github.com/aegean-code/interoom/pull/15)
+
+## December roadmap — Interoom Campus pilot (2026-12-03)
+
+Interoom Campus adds searchable community pages and links from Globe campuses that have an enabled community. Admins can enable a listed institution under **Admin → Institution locations**, add school information, and assign Campus moderation to an approved member who already has the matching school ambassador role. School moderators can review applications and reported posts and pin discussions as announcements.
+
+Members request access from a linked institution. A school moderator independently approves eligibility before a member can join the room. The approval queue shows existing student verification, which is tied to a school name. The pilot relies on approval for the exact institution. Leaving preserves discussions, and changing the linked institution revokes approval. The member directory respects discoverability and blocks and requires at least three other eligible members. The Campus feed uses existing posts, replies, reactions, bookmarks, and reporting. Campus posts emit no general-room notifications.
+
+Migration `20261203131640_interoom_campus.sql` adds private community and approval metadata, room-level access policies, announcement pins, and scoped moderation over the existing reporting system. It creates no rooms or membership records on its own. It depends on the Globe migration in PR #15. After taking both batches through review, apply their migrations in order and enable campuses only for participating institutions. No hosted data or schema changed for this pilot.
+
+Files include `src/campus.jsx`, `src/campus-api.js`, `src/campus.css`, and the existing admin, Globe, routing and post integrations. All 131 automated tests and the production build passed. Isolated PostgreSQL verified admission, read and write permissions, block and discovery rules, pinning, scoped reports, and school-change revocation. Chromium checked creating a community, opening it from the Globe, requesting and approving membership, assigning a moderator, joining, posting, pinning, reporting, hiding, and leaving at desktop and mobile sizes.
+
+Optional institution images and automated admission from a future institution-scoped verification record remain open. The existing email delivery blocker is independent of Campus.

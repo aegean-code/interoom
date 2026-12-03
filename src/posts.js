@@ -4,11 +4,13 @@ const feedFields = 'id,room_id,author_id,body,created_at,profile:profiles!posts_
 
 export const savedPostsPageSize = 60;
 
-export async function loadPosts(client, roomId, userId, postId = null, { joinedRooms, savedPage } = {}) {
+export async function loadPosts(client, roomId, userId, postId = null, { joinedRooms, savedPage, campus, publicRoomsOnly } = {}) {
   if (joinedRooms?.length === 0) return [];
   const saved = savedPage !== undefined;
-  const fields = saved ? `${feedFields},bookmark:post_bookmarks!inner(post_id)` : feedFields;
-  let query = client.from('posts').select(fields).order('created_at', { ascending: false });
+  const fields = saved ? `${feedFields},bookmark:post_bookmarks!inner(post_id)` : campus ? `${feedFields},campus_pinned_at` : feedFields;
+  let query = client.from('posts').select(fields);
+  if (campus) query = query.order('campus_pinned_at', { ascending: false, nullsFirst: false });
+  query = query.order('created_at', { ascending: false });
   if (saved) {
     const offset = savedPage * savedPostsPageSize;
     query = query.order('id', { ascending: false }).range(offset, offset + savedPostsPageSize);
@@ -16,6 +18,7 @@ export async function loadPosts(client, roomId, userId, postId = null, { joinedR
     query = query.limit(60);
   }
   if (joinedRooms) query = query.in('room_id', joinedRooms);
+  if (publicRoomsOnly) query = query.not('room_id', 'like', 'campus-%');
   if (roomId) query = query.eq('room_id', roomId);
   if (postId) query = query.eq('id', postId);
   const { data: posts, error } = await query;
