@@ -8,7 +8,7 @@ export const roomHosts = {
   'culture-exchange': 'culture',
 };
 export const rootDomain = 'interoom.org';
-const standaloneViews = ['ambassadors', 'admin', 'members', 'verification', 'globe', 'campus'];
+const standaloneViews = ['ambassadors', 'admin', 'members', 'verification', 'globe', 'campus', 'welcome'];
 const countryViews = ['members', 'globe'];
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -42,6 +42,8 @@ export function currentRoute(location) {
       roomId: null, view,
       ...(countryViews.includes(view) ? placeParams(query.get('country'), query.get('city'), query.get('school')) : {}),
       ...(view === 'members' && query.get('edit') === 'profile' ? { editProfile: true } : {}),
+      ...(view === 'members' && query.get('edit') === 'details' ? { editDetails: true } : {}),
+      ...(view === 'members' && query.get('show') === 'recommended' ? { showRecommendations: true } : {}),
       ...(view === 'campus' && uuid.test(institutionId ?? '') ? { institutionId: institutionId.toLowerCase() } : {}),
     };
   }
@@ -51,7 +53,7 @@ export function currentRoute(location) {
     ...(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(query.get('post') || '') ? { postId: query.get('post') } : {}),
   };
 }
-export function roomUrl(roomId, view, location, subdomainsEnabled, conversationId = null, postId = null, countryCode = null, { cityId, schoolName, editProfile, institutionId } = {}) {
+export function roomUrl(roomId, view, location, subdomainsEnabled, conversationId = null, postId = null, countryCode = null, { cityId, schoolName, editProfile, institutionId, editDetails, showRecommendations } = {}) {
   const params = new URLSearchParams();
   if (view === 'chat' || view === 'messages' || standaloneViews.includes(view)) params.set('view', view);
   if (countryViews.includes(view)) {
@@ -60,7 +62,8 @@ export function roomUrl(roomId, view, location, subdomainsEnabled, conversationI
     if (place.cityId) params.set('city', place.cityId);
     if (place.schoolName) params.set('school', place.schoolName);
   }
-  if (view === 'members' && editProfile) params.set('edit', 'profile');
+  if (view === 'members' && (editDetails || editProfile)) params.set('edit', editDetails ? 'details' : 'profile');
+  if (view === 'members' && showRecommendations) params.set('show', 'recommended');
   if (view === 'campus' && uuid.test(institutionId ?? '')) params.set('institution', institutionId.toLowerCase());
   if (view === 'messages' && conversationId) params.set('conversation', conversationId);
   if (view === 'posts' && postId) { params.set('view', 'posts'); params.set('post', postId); }

@@ -14,6 +14,7 @@ export function createMembersApi(client) {
   }
   return {
     list: (search = '', section = 'discover', page = 0) => rpc('social_directory', { search_text: search, section, page_number: page }),
+    recommend: (search = '', filter = 'all', page = 0) => rpc('social_recommendations', { search_text: search, match_filter: filter, page_number: page }),
     countries: () => rpc('social_globe_countries'),
     places: country => rpc('social_globe_places', { country_code: country }),
     listCountry: (country, search = '', page = 0) => rpc('social_country_directory', {
@@ -28,10 +29,20 @@ export function createMembersApi(client) {
       city_id: city, share_school: shareSchool, expected_school: shareSchool ? expectedSchool : null,
     }),
     act: (peer, action) => rpc('social_friend_action', { peer_id: peer, action }),
-    save: details => rpc('social_save_profile', {
-      bio: details.bio, interests: details.interests, languages: details.languages,
-      discoverable: details.discoverable, allow_requests: details.allow_requests,
-    }),
+    save(details) {
+      if (['subjects', 'international_experience', 'match_rooms'].some(field => Object.hasOwn(details, field))) {
+        return rpc('social_save_profile_details', {
+          p_bio: details.bio, p_interests: details.interests, p_languages: details.languages,
+          p_discoverable: details.discoverable, p_allow_requests: details.allow_requests,
+          p_subjects: details.subjects ?? '', p_international_experience: details.international_experience ?? '',
+          p_match_rooms: details.match_rooms ?? false,
+        });
+      }
+      return rpc('social_save_profile', {
+        bio: details.bio, interests: details.interests, languages: details.languages,
+        discoverable: details.discoverable, allow_requests: details.allow_requests,
+      });
+    },
     watch(userId, changed) {
       if (!client) return () => {};
       const channel = client.channel(`friends:${userId}:${crypto.randomUUID()}`)

@@ -7,35 +7,31 @@ import {AvatarProvider} from '../../src/avatar';
 import {createAvatarApi} from '../../src/avatar-api';
 import {storageFixture} from '../helpers/storage';
 import {localPhotoStorage} from './photo-storage';
-import photos from '../../supabase/migrations/20261127160225_profile_photos.sql?raw';
 import {createMembersApi} from '../../src/members-api';
 import {createMessagingApi} from '../../src/messaging-api';
 import {NotificationBell,useNotifications} from '../../src/notifications';
 import {createNotificationsApi} from '../../src/notifications-api';
 import '../../src/style.css';
-import base from '../../supabase/migrations/20261113000000_create_community.sql?raw';
-import roles from '../../supabase/migrations/20261119000000_school_ambassadors.sql?raw';
-import admin from '../../supabase/migrations/20261121000000_admin_member_directory.sql?raw';
-import dm from '../../supabase/migrations/20261121180814_private_messaging.sql?raw';
-import notices from '../../supabase/migrations/20261122053858_notifications.sql?raw';
-import friends from '../../supabase/migrations/20261126175754_friends_profiles.sql?raw';
+const migrations=import.meta.glob('../../supabase/migrations/*.sql',{query:'?raw',import:'default',eager:true});
 document.getElementById('root').textContent='Starting isolated members database…';
 const asset='/node_modules/@electric-sql/pglite/dist/';
-const db=new PGlite({dataDir:'idb://interoom-members-qa-1',fsBundle:await (await fetch(asset+'pglite.data')).blob(),pgliteWasmModule:await WebAssembly.compile(await (await fetch(asset+'pglite.wasm')).arrayBuffer()),initdbWasmModule:await WebAssembly.compile(await (await fetch(asset+'initdb.wasm')).arrayBuffer())});
+const db=new PGlite({dataDir:'idb://interoom-members-qa-2',fsBundle:await (await fetch(asset+'pglite.data')).blob(),pgliteWasmModule:await WebAssembly.compile(await (await fetch(asset+'pglite.wasm')).arrayBuffer()),initdbWasmModule:await WebAssembly.compile(await (await fetch(asset+'initdb.wasm')).arrayBuffer())});
 const ids=['20000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000002'];
 await db.waitReady;
 if(!(await db.query("select to_regclass('public.profiles') as exists")).rows[0].exists){
  await db.exec(`create role anon;create role authenticated;create schema auth;grant usage on schema auth to anon,authenticated;
  create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz,created_at timestamptz default now(),deleted_at timestamptz,is_anonymous boolean default false);
  create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;create publication supabase_realtime;`);
- for(const migration of [base,roles,admin,dm])await db.exec(migration);
+ await db.exec(storageFixture);
+ const files=Object.keys(migrations).sort();
+ const snapshot=files.findIndex(file=>file.includes('required_registration'));
+ for(const file of files.slice(0,snapshot))await db.exec(migrations[file]);
  for(let i=0;i<2;i++){await db.query('insert into auth.users(id,email,email_confirmed_at) values($1,$2,now())',[ids[i],`local${i}@example.invalid`]);await db.query('insert into public.profiles(id,name,username) values($1,$2,$3)',[ids[i],i?'Local Student Two':'Local Student One',i?'local_two':'local_one']);}
+ for(const file of files.slice(snapshot))await db.exec(migrations[file]);
+ await db.exec('create table local_photo_bytes(name text primary key,bytes text)');
 }
-if(!(await db.query("select to_regclass('public.notifications') as exists")).rows[0].exists) await db.exec(notices);
-if(!(await db.query("select to_regclass('public.friendships') as exists")).rows[0].exists) await db.exec(friends);
-if(!(await db.query("select to_regclass('storage.objects') as exists")).rows[0].exists) { await db.exec(storageFixture); await db.exec(photos); await db.exec('create table local_photo_bytes(name text primary key,bytes text)'); }
 let queue=Promise.resolve();const listeners=new Set();
-const tables={profile_set_avatar:'friendships',social_friend_action:'friendships',social_save_profile:'member_details',dm_start_conversation:'dm_conversations',dm_send_message:'dm_messages',dm_mark_read:'dm_reads',dm_delete_message:'dm_messages',dm_set_block:'dm_conversations',dm_set_preferences:'dm_presence'};
+const tables={profile_set_avatar:'friendships',social_friend_action:'friendships',social_save_profile:'member_details',social_save_profile_details:'member_details',dm_start_conversation:'dm_conversations',dm_send_message:'dm_messages',dm_mark_read:'dm_reads',dm_delete_message:'dm_messages',dm_set_block:'dm_conversations',dm_set_preferences:'dm_presence'};
 function schedule(job){const run=queue.then(job);queue=run.then(()=>{},()=>{});return run;}
 function client(user){return {
  storage:localPhotoStorage(db,schedule,user),

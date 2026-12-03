@@ -64,3 +64,12 @@ test('campus community links survive reload without allowing arbitrary room iden
  assert.deepEqual(currentRoute(new URL('?view=campus&institution=general', location)), { roomId: null, view: 'campus' });
  assert.deepEqual(currentRoute(new URL(`?room=campus-${institutionId}`, 'https://www.interoom.org/')), { roomId: null, view: 'posts' });
 });
+
+test('getting-started links keep their destination after reload', () => {
+ const location = new URL('https://www.interoom.org/');
+ assert.deepEqual(currentRoute(new URL(roomUrl(null, 'welcome', location, false))), { roomId: null, view: 'welcome' });
+ assert.deepEqual(currentRoute(new URL(roomUrl(null, 'members', location, false, null, null, null, { editDetails: true }))),
+   { roomId: null, view: 'members', editDetails: true });
+ assert.deepEqual(currentRoute(new URL(roomUrl(null, 'members', location, false, null, null, null, { showRecommendations: true }))),
+   { roomId: null, view: 'members', showRecommendations: true });
+});

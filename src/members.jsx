@@ -9,11 +9,16 @@ import './members.css';
 import { StudentBadge } from './trust';
 
 export const membersApi = createMembersApi(supabase);
-const tabs = [['discover', 'Discover'], ['friends', 'Friends'], ['requests', 'Requests']];
+const tabs = [['discover', 'Discover'], ['recommended', 'For you'], ['friends', 'Friends'], ['requests', 'Requests']];
+const matchFilters = [
+  ['all', 'Any match'], ['interests', 'Interests'], ['languages', 'Languages'], ['subjects', 'Academic subjects'],
+  ['communities', 'Discussion rooms'], ['friends', 'Mutual friends'], ['experience', 'International experiences'],
+];
 const countryNames = new Intl.DisplayNames('en', { type: 'region' });
 
 function ProfileDetails({ userId, initial, save, cancel, editBasic }) {
-  const [values, setValues] = useState(initial), [pending, setPending] = useState(false), [error, setError] = useState('');
+  const [values, setValues] = useState({ subjects: '', international_experience: '', match_rooms: false, ...initial });
+  const [pending, setPending] = useState(false), [error, setError] = useState('');
   const busy = useRef(false);
   const update = (key, value) => setValues(old => ({ ...old, [key]: value }));
   return <form className="dialog-form member-profile-form" onSubmit={async event => {
@@ -25,9 +30,12 @@ function ProfileDetails({ userId, initial, save, cancel, editBasic }) {
     <AvatarEditor userId={userId} name="You" path={initial.avatar_path} disabled={pending} />
     <label>Bio<textarea rows={3} maxLength={280} value={values.bio} onChange={e => update('bio', e.target.value)} placeholder="What brought you here?" /></label>
     <label>Interests<input maxLength={160} value={values.interests} onChange={e => update('interests', e.target.value)} placeholder="Robotics, football, films…" /><small>Separate interests with commas.</small></label>
-    <label>Languages<input maxLength={120} value={values.languages} onChange={e => update('languages', e.target.value)} placeholder="Turkish, English…" /></label>
+    <label>Languages spoken<input maxLength={120} value={values.languages} onChange={e => update('languages', e.target.value)} placeholder="Turkish, English…" /><small>Separate languages with commas.</small></label>
+    <label>Academic subjects (optional)<input maxLength={160} value={values.subjects} onChange={e => update('subjects', e.target.value)} placeholder="IB, chemistry, economics…" /></label>
+    <label>International experiences (optional)<input maxLength={180} value={values.international_experience} onChange={e => update('international_experience', e.target.value)} placeholder="Student exchange, studying abroad…" /><small>Use short, comma-separated topics for recommendations.</small></label>
     <label className="member-setting"><input type="checkbox" checked={values.discoverable} onChange={e => update('discoverable', e.target.checked)} /><span>Show me in member discovery<small>Turning this off keeps your profile available to existing friends and pending requests.</small></span></label>
     <label className="member-setting"><input type="checkbox" checked={values.allow_requests} onChange={e => update('allow_requests', e.target.checked)} /><span>Allow new friend requests</span></label>
+    <label className="member-setting"><input type="checkbox" checked={values.match_rooms} onChange={e => update('match_rooms', e.target.checked)} /><span>Use shared discussion rooms for recommendations<small>Room matches appear when both students choose this setting.</small></span></label>
     {error && <p className="error" role="alert">{error}</p>}
     <div className="dialog-actions"><button className="primary" disabled={pending}>{pending ? 'Saving…' : 'Save details'}</button><button type="button" className="text-button" disabled={pending} onClick={editBasic}>Edit name and school</button></div>
   </form>;
@@ -35,27 +43,30 @@ function ProfileDetails({ userId, initial, save, cancel, editBasic }) {
 
 export function MembersPage({
   userId, eligible, signIn, openConversation, countryCode = null, cityId = null, schoolName = null, clearCountry,
-  startEditing = false, clearProfileEdit, campus = null, profileLocationKey, editBasic = signIn, api = membersApi, messageApi = messagingApi,
+  startEditing = false, editDetails = false, startRecommended = false, clearRecommendations, clearProfileEdit,
+  campus = null, profileLocationKey, editBasic = signIn, api = membersApi, messageApi = messagingApi,
 }) {
-  const placeKey = JSON.stringify([countryCode, cityId, schoolName]);
-  const [directory, setDirectory] = useState({ placeKey, section: 'discover', draft: '', query: '', page: 0 });
-  const [profileTab, setProfileTab] = useState(startEditing ? 'globe' : null);
-  const [profileLink, setProfileLink] = useState(startEditing);
+  const placeKey = JSON.stringify([countryCode, cityId, schoolName, startRecommended]);
+  const [directory, setDirectory] = useState({ placeKey, section: startRecommended ? 'recommended' : 'discover', draft: '', query: '', page: 0 });
+  const requestedProfileTab = editDetails ? 'details' : startEditing ? 'globe' : null;
+  const [profileTab, setProfileTab] = useState(requestedProfileTab);
+  const [profileLink, setProfileLink] = useState(requestedProfileTab);
   const [data, setData] = useState(null), [pending, setPending] = useState(false), [error, setError] = useState('');
   const request = useRef(0), busy = useRef(false);
-  const { section, draft, query, page } = directory;
+  const { section, draft, query, page, match = 'all' } = directory;
   if (directory.placeKey !== placeKey) {
-    setDirectory({ placeKey, section: countryCode ? 'discover' : section, draft: '', query: '', page: 0 });
+    const nextSection = countryCode ? 'discover' : startRecommended ? 'recommended' : section;
+    setDirectory({ placeKey, section: nextSection, draft: '', query: '', page: 0 });
     setError('');
   }
-  if (profileLink !== startEditing) {
-    setProfileLink(startEditing);
-    if (startEditing) setProfileTab('globe');
+  if (profileLink !== requestedProfileTab) {
+    setProfileLink(requestedProfileTab);
+    if (requestedProfileTab) setProfileTab(requestedProfileTab);
   }
   const country = section === 'discover' ? countryCode : null;
   const city = country ? cityId : null;
   const school = country ? schoolName : null;
-  const key = JSON.stringify([userId, section, country, city, school, query, page]);
+  const key = JSON.stringify([userId, section, country, city, school, query, page, match]);
   const refresh = useCallback(async () => {
     if (!eligible) return;
     const version = ++request.current;
@@ -63,6 +74,7 @@ export function MembersPage({
       let result;
       if (city || school) result = await api.listPlace(country, city, school, query, page);
       else if (country) result = await api.listCountry(country, query, page);
+      else if (section === 'recommended') result = await api.recommend(query, match, page);
       else result = await api.list(query, section, page);
       if (version !== request.current) return;
       if (page > 0 && !result.items.length) {
@@ -72,7 +84,7 @@ export function MembersPage({
       setData({ ...result, key, placeKey });
     }
     catch (e) { if (version === request.current) setData({ key, loadError: memberError(e) }); }
-  }, [api, eligible, country, city, school, query, section, page, key, placeKey]);
+  }, [api, eligible, country, city, school, query, section, page, match, key, placeKey]);
   const latestRefresh = useRef(refresh);
   useEffect(() => {
     latestRefresh.current = refresh;
@@ -94,6 +106,7 @@ export function MembersPage({
     setDirectory({ placeKey, section: next, draft: '', query: '', page: 0 });
     setError('');
     if (countryCode && next !== 'discover') clearCountry();
+    if (startRecommended && next !== 'recommended') clearRecommendations?.();
   }
   async function act(action) {
     if (busy.current) return;
@@ -103,7 +116,7 @@ export function MembersPage({
   }
   function closeProfile() {
     setProfileTab(null);
-    if (startEditing) clearProfileEdit?.();
+    if (requestedProfileTab) clearProfileEdit?.();
   }
   const header = <div className="member-page-heading"><div className="page-intro"><span className="welcome-eyebrow">Different places. Familiar faces.</span><h1>Find your people.</h1><p>Meet fellow students, find shared interests, and keep in touch.</p></div>{eligible && <button className="account" aria-expanded={Boolean(profileTab)} disabled={!profileTab && !visible?.own} onClick={() => profileTab ? closeProfile() : setProfileTab('details')}>My profile</button>}</div>;
   if (!userId || !eligible) return <section>{header}<div className="join-state"><Users size={32} /><h2>Make a connection.</h2><p>Sign in with a verified account and complete your profile to meet other members.</p><button className="primary" onClick={signIn}>Sign in or complete profile</button></div></section>;
@@ -123,6 +136,9 @@ export function MembersPage({
         <button className="icon-button" aria-label="Search members"><Search size={19} /></button>
       </form>
     </div>
+    {section === 'recommended' && <label className="member-match-filter">Match by<select value={match} onChange={event => setDirectory(previous => ({ ...previous, match: event.target.value, page: 0 }))}>
+      {matchFilters.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+    </select></label>}
     {country && <button className="account member-country-filter" aria-label={`Clear ${city || school ? 'location' : 'country'} filter for ${placeLabel}`} onClick={clearCountry}>
       <Globe2 size={15} aria-hidden="true" /><span>{placeLabel}</span><X size={15} aria-hidden="true" />
     </button>}
@@ -133,6 +149,7 @@ export function MembersPage({
     {visible?.items?.length === 0 && <div className="member-empty"><Users size={30} />
       {country ? <><h2>{city || school ? 'No members match this location.' : query ? `No matches for ${countryName}.` : `No members list ${countryName} yet.`}</h2>
         <p>{query ? 'Try another name, school or interest.' : 'Clear the filter to explore all discoverable members.'}</p></> :
+        section === 'recommended' ? <><h2>No recommendations match yet.</h2><p>Try another filter or add interests, languages or subjects to your profile.</p></> :
         <><h2>{query ? 'No matches yet.' : section === 'friends' ? 'Every friendship starts with hello.' : section === 'requests' ? 'No pending requests.' : 'More people will arrive soon.'}</h2><p>{query ? 'Try another name, school, country or interest.' : section === 'friends' ? 'Explore the community and send your first friend request.' : section === 'requests' ? 'Requests you send and receive will appear here.' : 'Come back soon to meet other members.'}</p></>}
       {section !== 'discover' && <button className="text-button" onClick={() => changeSection('discover')}>Discover members</button>}
     </div>}
@@ -143,6 +160,9 @@ export function MembersPage({
       {person.bio && <p className="member-bio">{person.bio}</p>}
       {person.interests && <ul className="member-tags" aria-label="Interests">{person.interests.split(',').map(s => s.trim()).filter(Boolean).slice(0, 8).map((s, i) => <li key={i}>{s}</li>)}</ul>}
       {person.languages && <p className="member-languages">Speaks {person.languages}</p>}
+      {person.reasons?.length > 0 && <ul className="member-match-reasons" aria-label="Why you matched">
+        {person.reasons.map(reason => <li key={reason}>{reason}</li>)}
+      </ul>}
       <div className="member-card-actions">
         {person.relationship === 'none' && person.allow_requests && <button className="primary" disabled={pending} onClick={() => act(() => api.act(person.id, 'request'))}><UserPlus size={15} /> Add friend</button>}
         {person.relationship === 'incoming' && <><button className="primary" disabled={pending} onClick={() => act(() => api.act(person.id, 'accept'))}><Check size={15} /> Accept request</button><button className="text-button" disabled={pending} onClick={() => act(() => api.act(person.id, 'decline'))}>Decline</button></>}

@@ -15,6 +15,7 @@ import { campusIdFromRoom, currentRoute, roomUrl } from './routing';
 import { Status, useAction, useResource } from './async-ui';
 import { CampusPage } from './campus';
 import { campusApi } from './campus-api';
+import { GettingStarted } from './getting-started';
 import { AmbassadorBadge, AmbassadorDirectory } from './ambassadors';
 import { authCallbackFailure, authErrorMessage, cleanAuthCallbackUrl, emailRequests, googleSignInAvailable, googleSignInUrl, initialAuthSession, sendAuthEmail } from './auth';
 import { MessagesPage, UnreadBadge, useMessaging } from './messaging';
@@ -69,7 +70,7 @@ function Modal({ title, close, children }) {
   );
 }
 
-function AuthForm({ userId, profile, registration, metadata, recovery, initialMode = 'login', initialNotice = '', onSaved, onSignOut }) {
+function AuthForm({ userId, profile, registration, metadata, recovery, initialMode = 'login', initialNotice = '', onSaved, onSignOut, onWelcome }) {
   const [mode, setMode] = useState(initialMode);
   const [emailSelected, setEmailSelected] = useState(!['login', 'signup'].includes(initialMode));
   const [email, setEmail] = useState('');
@@ -196,6 +197,7 @@ function AuthForm({ userId, profile, registration, metadata, recovery, initialMo
     {error && <p className="error" role="alert">{error}</p>}
     {sendsEmail && cooldown > 0 && <p>Another email request will be available in {cooldown}s. Delivery may take longer if the service is busy.</p>}
     <div className="dialog-actions"><button className="primary" disabled={pending || (sendsEmail && cooldown > 0)}>{pending ? 'Please wait…' : recovery ? 'Save new password' : userId ? (needsOnboarding ? 'Finish registration' : 'Save profile') : mode === 'signup' ? 'Create account' : mode === 'reset' ? 'Send reset link' : mode === 'verify' ? 'Resend verification email' : 'Sign in'}</button>
+    {profile && registration?.required && registration.complete && !recovery && <button type="button" className="text-button" disabled={pending} onClick={onWelcome}>Getting started</button>}
     {userId ? <button type="button" className="text-button" disabled={pending} onClick={() => run(onSignOut)}>Sign out</button> :
       <>
         {mode !== 'reset' && <button type="button" className="text-button" disabled={pending} onClick={() => changeMode('reset')}>Forgot password?</button>}
@@ -482,7 +484,8 @@ function App() {
   const [profileLoading, setProfileLoading] = useState(true);
   const [profileRetry, setProfileRetry] = useState(0);
   const [route, setRoute] = useState(() => currentRoute(window.location));
-  const { roomId, view, conversationId = null, postId = null, countryCode = null, cityId = null, schoolName = null, editProfile = false, institutionId = null } = route;
+  const { roomId, view, conversationId = null, postId = null, countryCode = null, cityId = null, schoolName = null,
+    editProfile = false, editDetails = false, showRecommendations = false, institutionId = null } = route;
   const [recovery, setRecovery] = useState(false);
   const [authMode, setAuthMode] = useState('login');
   const [authNotice, setAuthNotice] = useState('');
@@ -500,11 +503,12 @@ function App() {
   const member = Boolean(userId && registration?.complete);
   const needsOnboarding = registration?.required && !registration.complete;
   const room = roomById[roomId];
-  const specialView = ['ambassadors', 'admin', 'messages', 'members', 'verification', 'globe', 'campus'].includes(view);
+  const specialView = ['ambassadors', 'admin', 'messages', 'members', 'verification', 'globe', 'campus', 'welcome'].includes(view);
   const activityUserId = sessionUser?.email_confirmed_at && !sessionUser.is_anonymous ? userId : null;
   const canMessage = Boolean(member && sessionUser?.email_confirmed_at && profile);
   const filter = canMessage && !roomId && !postId && feedPreference?.userId === userId ? feedPreference.filter : 'recent';
-  const loadMemberships = useCallback(() => canMessage && !specialView ? getRoomMemberships() : Promise.resolve([]), [canMessage, specialView, userId]);
+  const needsMemberships = !specialView || view === 'welcome';
+  const loadMemberships = useCallback(() => canMessage && needsMemberships ? getRoomMemberships() : Promise.resolve([]), [canMessage, needsMemberships, userId]);
   const memberships = useResource(loadMemberships);
   const inbox = useMessaging(canMessage ? userId : null);
   const notifications = useNotifications(canMessage ? userId : null);
@@ -604,10 +608,25 @@ function App() {
     setFeedPreference(null);
     setQuery('');
     setMobile(false);
-    if (nextView === 'globe' || nextView === 'campus' || nextCountry || place?.editProfile) window.scrollTo(0, 0);
+    if (['globe', 'campus', 'welcome'].includes(nextView) || nextCountry || place?.editProfile || place?.editDetails || place?.showRecommendations) window.scrollTo(0, 0);
   }
 
   function openCampus(id) { navigate(null, 'campus', null, null, null, { institutionId: id }); }
+
+  function handleProfileSaved(next, status) {
+    if (status) setRegistrationState({ userId, status });
+    setAuthNotice('');
+    setProfile(next);
+    if (recovery) setNotice('Password updated. You’re signed in.');
+    setRecovery(false);
+    setAuthMode('login');
+    const url = new URL(location.href);
+    url.searchParams.delete('reset');
+    url.searchParams.delete('code');
+    history.replaceState(null, '', url.pathname + url.search);
+    setModal(recovery && needsOnboarding ? 'auth' : null);
+    if (needsOnboarding && status?.complete) navigate(null, 'welcome');
+  }
 
   function changeGlobePlace(code, city, school) {
     const url = roomUrl(null, 'globe', window.location, false, null, null, code, { cityId: city, schoolName: school });
@@ -710,9 +729,17 @@ function App() {
                   <div className="campus-discussion-header"><h2>Discussions</h2><button className="primary" onClick={() => setModal({ campus })}><Plus size={17} /> New post</button></div>
                   <Feed key={`${campus.room_id}:${revision}:${feedVersion}`} campus={campus} roomId={campus.room_id} query="" member canSave onRoom={navigate} {...actions} />
                 </section>} />
-            ) : view === 'members' ? (
+            ) : view === 'welcome' ? canMessage ? (
+              <GettingStarted key={userId} userId={userId} profile={profile} institutionId={registration?.institution?.id}
+                memberships={memberships} editProfile={() => navigate(null, 'members', null, null, null, { editDetails: true })}
+                openCampus={openCampus} openRecommendations={() => navigate(null, 'members', null, null, null, { showRecommendations: true })}
+                openRooms={() => { navigate(null); requestAnimationFrame(() => document.getElementById('room-directory')?.focus()); }}
+                onSkip={() => navigate(null)} />
+            ) : <section className="signin-state"><h1>Getting started</h1><button className="primary" onClick={requireProfile}>Sign in or complete profile</button></section>
+            : view === 'members' ? (
               <MembersPage key={userId || 'guest'} userId={userId} eligible={canMessage} signIn={requireProfile}
-                countryCode={countryCode} cityId={cityId} schoolName={schoolName} startEditing={editProfile}
+                countryCode={countryCode} cityId={cityId} schoolName={schoolName} startEditing={editProfile} editDetails={editDetails}
+                startRecommended={showRecommendations} clearRecommendations={() => clearRouteParams(['show'])}
                 campus={registration?.institution} profileLocationKey={JSON.stringify([profile?.country, profile?.school, registration?.institution])}
                 clearCountry={() => clearRouteParams(['country', 'city', 'school'])} clearProfileEdit={() => clearRouteParams(['edit'])}
                 openConversation={id => navigate(null, 'messages', id)} />
@@ -752,7 +779,7 @@ function App() {
               )}
             </section>
 
-            <aside className="room-guide" aria-label="Room directory">
+            <aside className="room-guide" id="room-directory" tabIndex={-1} aria-label="Room directory">
               <h2>Find your room</h2>
               {rooms.map((item, index) => (
                 <button key={item.id} onClick={() => navigate(item.id)}>
@@ -769,7 +796,9 @@ function App() {
       </div>
 
       {modal === 'auth' && (!userId || registration || recovery) && <Modal title={recovery ? 'Choose a new password' : needsOnboarding ? 'Finish registration' : profile ? 'Your profile' : supabase && !userId ? 'Sign in to Interoom' : 'Choose a display name'} close={() => { setModal(null); setAuthNotice(''); }}>
-        <AuthForm key={`${userId}:${Boolean(profile)}:${recovery}:${authMode}`} initialMode={authMode} initialNotice={authNotice} recovery={recovery} metadata={sessionUser?.user_metadata} userId={userId} profile={profile} registration={registration} onSaved={(next, status) => { if (status) setRegistrationState({ userId, status }); setAuthNotice(''); setProfile(next); if (recovery) setNotice('Password updated. You’re signed in.'); setRecovery(false); setAuthMode('login'); const url = new URL(location.href); url.searchParams.delete('reset'); url.searchParams.delete('code'); history.replaceState(null, '', url.pathname + url.search); setModal(recovery && needsOnboarding ? 'auth' : null); }} onSignOut={signOut} />
+        <AuthForm key={`${userId}:${Boolean(profile)}:${recovery}:${authMode}`} initialMode={authMode} initialNotice={authNotice} recovery={recovery} metadata={sessionUser?.user_metadata}
+          userId={userId} profile={profile} registration={registration} onSaved={handleProfileSaved} onSignOut={signOut}
+          onWelcome={() => { setModal(null); navigate(null, 'welcome'); }} />
       </Modal>}
       {(modal === 'compose' || modal?.campus) && <Modal title="New post" close={() => setModal(null)}>
         <Compose selectedRoom={modal?.campus?.room_id ?? roomId} campus={modal?.campus} profile={profile} close={() => setModal(null)} onPosted={nextRoom => {
