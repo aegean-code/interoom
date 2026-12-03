@@ -1,14 +1,14 @@
-import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { geoArea, geoBounds, geoCentroid, geoContains, geoDistance, geoGraticule, geoOrthographic, geoPath } from 'd3-geo';
 import { Minus, Plus, RotateCcw } from 'lucide-react';
 import { feature, mesh } from 'topojson-client';
 import topology from 'world-atlas/countries-110m.json';
 import regionalTopologyUrl from 'world-atlas/countries-50m.json?url';
 import isoCodes from 'i18n-iso-countries/codes.json';
+import { globeScale, wheelPixels, zoomGlobe } from './globe-camera';
 import './globe-map.css';
 
 const worldView = { center: [18, 21], zoom: 1 };
-const globeScale = .44;
 const worldZoomLimit = 1.9;
 const regionalZoomLimit = 72;
 const noCities = [];
@@ -251,6 +251,7 @@ export function GlobeMap({
 }) {
   const canvas = useRef(null);
   const gesture = useRef(null);
+  const touchPoints = useRef(new Map());
   const detailTimer = useRef(null);
   const instructions = useId();
   const regional = countryCenters.has(selectedCode);
@@ -315,14 +316,45 @@ export function GlobeMap({
     return () => cancelAnimationFrame(frame);
   }, [center, detailForFrame, pins, projection, regional, selectedCode, selectedPin, size, zoom]);
 
-  function deferDetail() {
+  const deferDetail = useCallback(() => {
     if (!regional || !regionalDetail) return;
     setAdjustingCamera(true);
     clearTimeout(detailTimer.current);
     detailTimer.current = setTimeout(() => setAdjustingCamera(false), 125);
-  }
+  }, [regional, regionalDetail]);
 
   const zoomLimit = regional ? regionalZoomLimit : worldZoomLimit;
+  useEffect(() => {
+    const element = canvas.current;
+    let frame = 0;
+    let delta = 0;
+    let anchor;
+    function onWheel(event) {
+      if (!event.deltaY) return;
+      event.preventDefault();
+      const bounds = element.getBoundingClientRect();
+      anchor = [event.clientX - bounds.left, event.clientY - bounds.top];
+      delta += wheelPixels(event.deltaY, event.deltaMode, size);
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        const step = Math.max(-160, Math.min(160, delta));
+        delta = 0;
+        setHover(null);
+        deferDetail();
+        setView(current => {
+          const nextZoom = Math.max(1, Math.min(zoomLimit, current.zoom * Math.exp(-step * .0017)));
+          return zoomGlobe(current, nextZoom, size, anchor);
+        });
+      });
+    }
+    element.addEventListener('wheel', onWheel, { passive: false });
+    return () => {
+      element.removeEventListener('wheel', onWheel);
+      cancelAnimationFrame(frame);
+    };
+  }, [deferDetail, size, zoomLimit]);
+
   function changeZoom(direction) {
     setHover(null);
     deferDetail();
@@ -364,8 +396,28 @@ export function GlobeMap({
     return closest ? { place: closest, x, y } : null;
   }
 
+  function pinchPoints() {
+    const [a, b] = touchPoints.current.values();
+    const bounds = canvas.current.getBoundingClientRect();
+    return {
+      distance: Math.hypot(a.x - b.x, a.y - b.y),
+      anchor: [(a.x + b.x) / 2 - bounds.left, (a.y + b.y) / 2 - bounds.top],
+    };
+  }
+
   function startPointer(event) {
-    if (event.button !== 0 || gesture.current) return;
+    if (event.button !== 0) return;
+    if (event.pointerType === 'touch') {
+      if (touchPoints.current.size === 2) return;
+      touchPoints.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      event.currentTarget.setPointerCapture(event.pointerId);
+      if (touchPoints.current.size === 2) {
+        gesture.current = { pinch: pinchPoints(), view: { center, zoom } };
+        setDragging(true);
+        setHover(null);
+        return;
+      }
+    } else if (gesture.current) return;
     gesture.current = { id: event.pointerId, x: event.clientX, y: event.clientY, center, moved: false };
     event.currentTarget.setPointerCapture(event.pointerId);
     setHover(null);
@@ -373,6 +425,15 @@ export function GlobeMap({
 
   function movePointer(event) {
     const active = gesture.current;
+    if (touchPoints.current.has(event.pointerId)) {
+      touchPoints.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      if (active?.pinch) {
+        const current = pinchPoints();
+        const nextZoom = Math.max(1, Math.min(zoomLimit, active.view.zoom * current.distance / Math.max(active.pinch.distance, 1)));
+        setView(zoomGlobe(active.view, nextZoom, size, active.pinch.anchor, current.anchor));
+        return;
+      }
+    }
     if (!active) {
       if (event.pointerType === 'mouse') setHover(hitTest(event));
       return;
@@ -390,6 +451,13 @@ export function GlobeMap({
 
   function endPointer(event) {
     const active = gesture.current;
+    const removedTouch = touchPoints.current.delete(event.pointerId);
+    if (active?.pinch && removedTouch) {
+      const [remaining] = touchPoints.current;
+      gesture.current = remaining ? { id: remaining[0], ...remaining[1], center, moved: true } : null;
+      setDragging(false);
+      return;
+    }
     if (active?.id !== event.pointerId) return;
     gesture.current = null;
     setDragging(false);
@@ -424,7 +492,7 @@ export function GlobeMap({
     ? 'Return to the country view to choose a different city.'
     : `Choose a ${regional ? 'city' : 'country'} from the list.`;
   return <div className="student-globe-map">
-    <p id={instructions} className="sr-only">Drag or use the arrow keys to rotate. Press Home to reset. {keyboardSelection}</p>
+    <p id={instructions} className="sr-only">Drag or use the arrow keys to rotate. Use the mouse wheel, pinch, or the buttons to zoom. Press Home to reset. {keyboardSelection}</p>
     <canvas ref={canvas} width="300" height="300" role="region" tabIndex={0}
       aria-label="Interactive student globe" aria-describedby={instructions}
       className={dragging ? 'student-globe-dragging' : hover ? 'student-globe-country' : undefined}
