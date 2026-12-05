@@ -720,7 +720,7 @@ function App() {
           </section> : specialView ? <>
             {view === 'globe' ? (
               <Suspense fallback={<p className="state" role="status">Opening Student Globe…</p>}>
-                <GlobePage key={userId || 'guest'} eligible={canMessage} loading={profileLoading} selectedCode={countryCode} selectedCityId={cityId} selectedSchoolName={schoolName} onSelect={changeGlobePlace} signIn={requireProfile} openMembers={(code, city, school) => navigate(null, 'members', null, null, code, { cityId: city, schoolName: school })} openCampus={openCampus} editProfile={() => navigate(null, 'members', null, null, null, { editProfile: true })} />
+                <GlobePage key={userId || 'guest'} eligible={canMessage} loading={profileLoading} selectedCode={countryCode} selectedCityId={cityId} selectedSchoolName={schoolName} onSelect={changeGlobePlace} signIn={requireProfile} openMembers={code => navigate(null, 'members', null, null, code)} openCampus={openCampus} editProfile={() => navigate(null, 'members', null, null, null, { editProfile: true })} />
               </Suspense>
             ) : view === 'campus' ? (
               <CampusPage key={`${userId}:${institutionId}:${registration?.institution?.id}`} institutionId={institutionId}
@@ -738,7 +738,7 @@ function App() {
             ) : <section className="signin-state"><h1>Getting started</h1><button className="primary" onClick={requireProfile}>Sign in or complete profile</button></section>
             : view === 'members' ? (
               <MembersPage key={userId || 'guest'} userId={userId} eligible={canMessage} signIn={requireProfile}
-                countryCode={countryCode} cityId={cityId} schoolName={schoolName} startEditing={editProfile} editDetails={editDetails}
+                countryCode={countryCode} startEditing={editProfile} editDetails={editDetails}
                 startRecommended={showRecommendations} clearRecommendations={() => clearRouteParams(['show'])}
                 campus={registration?.institution} profileLocationKey={JSON.stringify([profile?.country, profile?.school, registration?.institution])}
                 clearCountry={() => clearRouteParams(['country', 'city', 'school'])} clearProfileEdit={() => clearRouteParams(['edit'])}

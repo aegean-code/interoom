@@ -132,7 +132,7 @@ export function MembersPage({
     <div className="members-toolbar"><div className="view-switch">{tabs.map(([value, label]) => <button key={value} aria-pressed={section === value} onClick={() => changeSection(value)}>{label}{value === 'requests' && visible?.incoming_count > 0 && <span className="unread-badge" aria-label={`${visible.incoming_count} incoming friend requests`}>{visible.incoming_count}</span>}{value === 'friends' && visible?.friends_count > 0 && <span className="member-count">{visible.friends_count}</span>}</button>)}</div>
       <form className="member-search-form" onSubmit={event => { event.preventDefault(); setDirectory(previous => ({ ...previous, query: draft.trim(), page: 0 })); }}>
         <label className="sr-only" htmlFor={`member-search-${userId}`}>Search members</label>
-        <input id={`member-search-${userId}`} type="search" value={draft} maxLength={80} onChange={event => setDirectory({ ...directory, draft: event.target.value })} placeholder={country ? 'Name, school or interest' : 'Name, school, country or interest'} />
+        <input id={`member-search-${userId}`} type="search" value={draft} maxLength={80} onChange={event => setDirectory({ ...directory, draft: event.target.value })} placeholder={country ? 'Name or interest' : 'Name, country or interest'} />
         <button className="icon-button" aria-label="Search members"><Search size={19} /></button>
       </form>
     </div>
@@ -148,15 +148,15 @@ export function MembersPage({
     {error && <p className="error" role="alert">{error}</p>}
     {visible?.items?.length === 0 && <div className="member-empty"><Users size={30} />
       {country ? <><h2>{city || school ? 'No members match this location.' : query ? `No matches for ${countryName}.` : `No members list ${countryName} yet.`}</h2>
-        <p>{query ? 'Try another name, school or interest.' : 'Clear the filter to explore all discoverable members.'}</p></> :
+        <p>{query ? 'Try another name or interest.' : 'Clear the filter to explore all discoverable members.'}</p></> :
         section === 'recommended' ? <><h2>No recommendations match yet.</h2><p>Try another filter or add interests, languages or subjects to your profile.</p></> :
-        <><h2>{query ? 'No matches yet.' : section === 'friends' ? 'Every friendship starts with hello.' : section === 'requests' ? 'No pending requests.' : 'More people will arrive soon.'}</h2><p>{query ? 'Try another name, school, country or interest.' : section === 'friends' ? 'Explore the community and send your first friend request.' : section === 'requests' ? 'Requests you send and receive will appear here.' : 'Come back soon to meet other members.'}</p></>}
+        <><h2>{query ? 'No matches yet.' : section === 'friends' ? 'Every friendship starts with hello.' : section === 'requests' ? 'No pending requests.' : 'More people will arrive soon.'}</h2><p>{query ? 'Try another name, country or interest.' : section === 'friends' ? 'Explore the community and send your first friend request.' : section === 'requests' ? 'Requests you send and receive will appear here.' : 'Come back soon to meet other members.'}</p></>}
       {section !== 'discover' && <button className="text-button" onClick={() => changeSection('discover')}>Discover members</button>}
     </div>}
     <div className="member-grid">{visible?.items?.map(person => <article className="member-card" key={person.id}>
       <header><Avatar name={person.name} userId={person.id} path={person.avatar_path} className="dm-avatar" /><div><h2>{person.name}</h2>{person.username && <small>@{person.username}</small>}</div>{person.relationship === 'friends' && <span className="member-friend-label"><Check size={14} /> Friends</span>}</header>
-      {(person.school || person.country) && <p className="member-location"><Globe2 size={14} aria-hidden="true" />{[person.school, person.country].filter(Boolean).join(' · ')}</p>}
-      <StudentBadge verification={person.verified_school ? { school: person.verified_school } : null} />
+      {(person.country) && <p className="member-location"><Globe2 size={14} aria-hidden="true" />{person.country}</p>}
+      <StudentBadge verification={person.verified_school || null} />
       {person.bio && <p className="member-bio">{person.bio}</p>}
       {person.interests && <ul className="member-tags" aria-label="Interests">{person.interests.split(',').map(s => s.trim()).filter(Boolean).slice(0, 8).map((s, i) => <li key={i}>{s}</li>)}</ul>}
       {person.languages && <p className="member-languages">Speaks {person.languages}</p>}

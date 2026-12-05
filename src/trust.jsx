@@ -9,8 +9,8 @@ import './trust.css';
 
 export const trustApi = createTrustApi(supabase);
 export function StudentBadge({ verification }) {
-  const school = Array.isArray(verification) ? verification[0]?.school : verification?.school;
-  return school ? <span className="student-badge" title={`Student affiliation at ${school} reviewed by Interoom admins`}><BadgeCheck size={14} aria-hidden="true" />Verified student<span className="sr-only"> at {school}, reviewed by Interoom admins</span></span> : null;
+  const badge = Array.isArray(verification) ? verification[0] : verification;
+  return badge ? <span className="student-badge" title="Student affiliation reviewed by Interoom admins"><BadgeCheck size={14} aria-hidden="true" />Verified student<span className="sr-only">, reviewed by Interoom admins</span></span> : null;
 }
 
 function useRefresh(load) {
