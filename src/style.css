@@ -391,3 +391,14 @@ dialog::backdrop { background: #29242c66; }
 .member-badge.ambassador-award { border-color:#d7bbab; background:var(--accent-soft); }
 .profile-badges { padding-block:10px; border-block-start:1px solid var(--line); }
 .profile-badges h3 { font-size:14px; margin:0 0 6px; }
+
+.institution-finder { border-block-start:1px solid var(--line); padding-block:12px; }
+.institution-finder summary { cursor:pointer; font-weight:600; }
+.institution-directory { display:grid; gap:8px; padding-block:10px; }
+.institution-results { display:grid; margin:0; padding:0; list-style:none; }
+.institution-results li { min-width:0; border-bottom:1px solid var(--line); padding:12px 0; display:grid; gap:3px; overflow-wrap:anywhere; }
+.institution-results small { color:var(--muted); }
+.institution-results p { font-size:13px; margin:5px 0; }
+.institution-result-actions { display:flex; flex-wrap:wrap; align-items:center; gap:12px; }
+.institution-result-actions:empty { display:none; }
+.institution-result-actions button { min-height:32px; }

@@ -891,6 +891,8 @@ function App() {
             ) : view === 'campus' ? (
               <CampusPage key={`${userId}:${institutionId}:${registration?.institution?.id}`} institutionId={institutionId}
                 eligible={canMessage} signIn={requireProfile} editProfile={requireProfile} onOpen={openCampus} onBack={() => openCampus(null)}
+                onGlobe={item => canMessage ? navigate(null, 'globe', null, null, item.country_code,
+                  { cityId: item.globe_city_id, schoolName: item.id }) : requireProfile()}
                 userId={userId} admin={admin} notice={notice} renderDiscussion={(campus, feedVersion) => <section aria-label="Campus discussions">
                   <div className="campus-discussion-header"><h2>Discussions</h2><button className="primary" onClick={() => setModal({ campus })}><Plus size={17} /> New post</button></div>
                   <Feed key={`${campus.room_id}:${revision}:${feedVersion}:${postId}`} campus={campus} roomId={campus.room_id} postId={postId} member canSave onRoom={navigate} {...actions} />

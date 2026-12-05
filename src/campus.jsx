@@ -3,6 +3,7 @@ import { ArrowLeft, ArrowRight } from 'lucide-react';
 import { Avatar } from './avatar';
 import { Status, useAction, useResource } from './async-ui';
 import { campusApi } from './campus-api';
+import { InstitutionDirectory } from './institution-directory';
 import { setRoomMembership } from './community';
 import { ReviewCard, trustApi } from './trust';
 import { trustError } from './trust-api';
@@ -147,13 +148,14 @@ function CampusCommunity({ campus, refresh, onBack, editProfile, renderDiscussio
   </section>;
 }
 
-export function CampusPage({ institutionId, eligible, signIn, onOpen, onBack, ...communityProps }) {
+export function CampusPage({ institutionId, eligible, signIn, onOpen, onGlobe, onBack, ...communityProps }) {
+  const [listing, setListing] = useState('communities');
   const [draft, setDraft] = useState('');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(0);
-  const load = useCallback(() => eligible ? campusApi.directory(institutionId, search, page) : Promise.resolve([]), [eligible, institutionId, search, page]);
+  const load = useCallback(() => eligible && (institutionId || listing === 'communities') ? campusApi.directory(institutionId, search, page) : Promise.resolve([]), [eligible, institutionId, search, page, listing]);
   const resource = useResource(load);
-  if (!eligible) return <section className="signin-state">
+  if (!eligible && institutionId) return <section className="signin-state">
     <h1>Interoom Campus</h1><p>Sign in and complete your profile to browse school communities.</p>
     <button className="primary" onClick={signIn}>Sign in or complete profile</button>
   </section>;
@@ -166,7 +168,12 @@ export function CampusPage({ institutionId, eligible, signIn, onOpen, onBack, ..
     </section>;
   }
   return <section className="campus-page">
-    <div className="page-intro"><h1>Interoom Campus</h1><p>Find your school or university community.</p></div>
+    <div className="page-intro"><h1>Interoom Campus</h1><p>Find participating communities and public institution listings.</p></div>
+    {eligible && <nav className="view-switch campus-tabs" aria-label="School discovery">
+      <button aria-pressed={listing === 'communities'} onClick={() => setListing('communities')}>Campus communities</button>
+      <button aria-pressed={listing === 'institutions'} onClick={() => setListing('institutions')}>All institutions</button>
+    </nav>}
+    {!eligible || listing === 'institutions' ? <InstitutionDirectory onGlobe={onGlobe} onCampus={onOpen} /> : <>
     <form className="member-search-form" onSubmit={event => { event.preventDefault(); setSearch(draft.trim()); setPage(0); }}>
       <label className="sr-only" htmlFor="campus-search">Search communities</label>
       <input id="campus-search" type="search" placeholder="Search by school or city" maxLength={120} value={draft} onChange={event => setDraft(event.target.value)} />
@@ -182,5 +189,6 @@ export function CampusPage({ institutionId, eligible, signIn, onOpen, onBack, ..
         <button className="text-button" onClick={() => onOpen(campus.institution_id)}>Open community <ArrowRight size={15} /></button>
       </article>}
     </CampusResults>
+    </>}
   </section>;
 }

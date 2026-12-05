@@ -326,3 +326,25 @@ test('Founding Member is capped at one hundred permanent slots even after accoun
   assert.equal(after.rows[previous].user_id,null);
   assert.ok(!after.rows.some(row => row.user_id === people.at(-1)));
 });
+
+test('public institution discovery searches cities and countries and labels participation without affiliation data', async () => {
+  const search = (term, n = null) => rpc(n, 'select public.institution_directory($1,0) as value', [term]);
+  const japan = await search('Japan Yokohama');
+  assert.equal(japan[0].name, 'Yokohama International School');
+  assert.equal(japan[0].verified_location, true);
+  assert.equal(japan[0].campus_enabled, false);
+  assert.ok(japan[0].globe_city_id);
+  const usa = await search('USA Cambridge');
+  assert.equal(usa[0].name, 'Massachusetts Institute of Technology');
+  assert.equal(usa[0].verified_location, false);
+  assert.equal(usa[0].globe_city_id, null);
+  assert.deepEqual(await search('Local Imported Academy'), [], 'pending imports are private');
+  const [institution] = await search('Bishkek International');
+  await as(1, "select public.campus_enable($1,'Public information for this fixture')", [institution.id]);
+  const [withCommunity] = await search('Bishkek Kyrgyzstan International');
+  assert.ok(withCommunity.campus_enabled);
+  assert.deepEqual(Object.keys(withCommunity).sort(),
+    ['id','name','kind','city','campus','country_code','country','verified_location','globe_city_id','campus_enabled'].sort());
+  assert.deepEqual(await search('%'), []);
+  await denied(() => as(null, "select public.social_globe_places('KG')"));
+});

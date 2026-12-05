@@ -8,6 +8,7 @@ async function rpc(name, args) {
 }
 
 export const campusApi = {
+  institutions: (search = '', page = 0) => rpc('institution_directory', { search_text: search, page_number: page }),
   directory: (institutionId = null, search = '', page = 0) => rpc('campus_directory', {
     p_institution: institutionId, search_text: search, page_number: page,
   }),

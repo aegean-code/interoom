@@ -3,6 +3,7 @@ import { ArrowRight, ChevronRight, Globe2, GraduationCap, MapPin, Search } from 
 import { GlobeMap } from './globe-map';
 import { membersApi } from './members';
 import { campusApi } from './campus-api';
+import { InstitutionFinder } from './institution-directory';
 import './student-globe.css';
 
 const noPlaces = [];
@@ -193,6 +194,9 @@ export default function GlobePage({ eligible, loading, selectedCode, selectedCit
       </div>
       {eligible && <button className="account globe-edit-profile" type="button" onClick={editProfile}><MapPin size={16} /> Edit my globe location</button>}
     </header>
+
+    <InstitutionFinder onCampus={openCampus} onGlobe={item => eligible
+      ? select(item.country_code, item.globe_city_id, item.id) : signIn()} />
 
     <div className="student-globe-layout">
       <figure className="globe-atlas">
