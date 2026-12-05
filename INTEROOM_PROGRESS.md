@@ -250,3 +250,14 @@ Files are `src/getting-started.jsx`, `src/getting-started.css`, and the existing
 ## Remaining December roadmap
 
 The next batch is the existing Posts feed. It needs server-side search, activity-based sorting and trending, better threading and long-discussion pagination, and community filters. Campus pilot posts already support pinned announcements and school-scoped moderation. Founding Member badges, language exchange, and study groups and events remain queued after Posts. Continue to track the separate Resend verification and delivery work in the [email rollout guide](docs/auth-email-rollout.md).
+
+## Legal, privacy, safety and accessibility audit (2026-12-05)
+
+Audited main at `ac66821`, the public deployment and the hosted Supabase permission catalogs. [LEGAL_AUDIT.md](LEGAL_AUDIT.md) records severity, evidence, data flows, laws requiring review, pending operator details, and release verification. The unfinished legal drafts are retained separately for operator and counsel review.
+
+- Staged a private owner-only school lookup, followed by a frontend change and a migration that limits school fields, protects hidden profiles in direct reads and search, and keeps Globe city and campus data aggregated. The Globe lists public verified campus points and links to students at country level. Existing eligible campus access and visible community attribution are preserved.
+- Added private member reports to the existing queue and added Community Guidelines, Safety and content reporting, and Privacy controls to the footer and registration. Existing post, room, campus and private-message moderation paths remain in place.
+- Self-hosted DM Sans with license notices. Added Vercel header configuration, improved mobile drawer focus, skip navigation and contrast, and checked reduced motion and keyboard operation on the Globe.
+- All 16 test files passed. The focused registration suite passed after the final report-policy update. Production build and diff checks passed. The local desktop and mobile Chromium smoke tests and targeted axe scans passed. The production dependency audit reported zero advisories.
+
+The changes are prepared for review on `audit/privacy-safety-review`. The staged rollout is pending. Apply `20261205123145_own_profile_school.sql` and `20261205123342_report_member_profiles.sql` first, deploy the compatible frontend, then apply `20261205123941_enforce_student_privacy.sql` and verify the hosted flows with controlled accounts. Operator identity and contact information, age/market policy, rights and retention procedures, and supplier configuration remain open.
