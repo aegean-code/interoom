@@ -1,6 +1,7 @@
 import { createBrowserClient } from '@supabase/ssr';
 import { isInteroomHost } from './routing';
 import { loadPosts } from './posts';
+import { loadOwnProfile } from './profiles';
 
 const url = import.meta.env.VITE_SUPABASE_URL;
 const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
@@ -16,12 +17,7 @@ async function data(result) {
   return result.data;
 }
 export async function getProfile(id) {
-  const [profile, school] = await Promise.all([
-    supabase.from('profiles').select('name,avatar_path,country,username,ambassadors(school),student_verifications(user_id)').eq('id', id).maybeSingle(),
-    supabase.rpc('own_profile_school'),
-  ]);
-  const details = data(profile);
-  return details ? { ...details, school: data(school) ?? '' } : null;
+  return loadOwnProfile(supabase, id);
 }
 export async function saveProfile(id, profile, exists) {
   if (exists) await data(await supabase.from('profiles').update(profile).eq('id', id));
