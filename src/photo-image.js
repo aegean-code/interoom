@@ -1,11 +1,14 @@
 function invalid(message) { return { photoMessage: message }; }
+export function photoFormat(bytes) {
+  if (bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255) return 'jpeg';
+  if ([137,80,78,71,13,10,26,10].every((n, i) => bytes[i] === n)) return 'png';
+  if (String.fromCharCode(...bytes.slice(0, 4)) === 'RIFF' && String.fromCharCode(...bytes.slice(8, 12)) === 'WEBP') return 'webp';
+  return null;
+}
 export async function validatePhotoFile(file) {
   if (!file?.size || file.size > 8 * 1024 * 1024) throw invalid('Choose a photo smaller than 8 MB.');
   const bytes = new Uint8Array(await file.slice(0, 16).arrayBuffer());
-  const jpeg = bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255;
-  const png = [137,80,78,71,13,10,26,10].every((n, i) => bytes[i] === n);
-  const webp = String.fromCharCode(...bytes.slice(0, 4)) === 'RIFF' && String.fromCharCode(...bytes.slice(8, 12)) === 'WEBP';
-  if (!jpeg && !png && !webp) throw invalid('Choose a JPG, PNG or WebP photo.');
+  if (!photoFormat(bytes)) throw invalid('Choose a JPG, PNG or WebP photo.');
 }
 export async function decodePhoto(file) {
   await validatePhotoFile(file);

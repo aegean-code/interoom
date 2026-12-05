@@ -1,11 +1,11 @@
-import React, { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useId, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
   ArrowLeft, ArrowRight, ArrowUpRight, Bookmark, Compass, Flag, Globe2, GraduationCap, Hash, Heart, ShieldCheck,
   Mail, Menu, MessageCircle, Pause, Pin, Play, Plus, School, Search, Send, Trash2, Users, X,
 } from 'lucide-react';
 import {
-  addEntry, deleteEntry, editReply, getFeedPage, getAdminStatus, getMessages, getPostBookmarks, getPosts, getProfile,
+  addEntry, deleteEntry, editReply, getFeedPage, getAdminStatus, getMessages, getProfile,
   getRegistrationStatus, getReplies, getRoomMemberships, publishPost, reportEntry, saveOptionalRegistration,
   saveProfile, saveRegistration, searchInstitutions, setPostBookmark, setReaction, setRoomMembership, supabase,
 } from './community';
@@ -356,7 +356,7 @@ function ReplyCard({ entry, postId, newest, refresh, onChanged, ...actions }) {
   const toggle = () => { setExpanded(!expanded); setReplying(false); };
 
   return <article className="short-entry">
-    <div className="entry-head"><Author entry={entry} /><EntryControls entry={entry} table="replies" onDelete={refresh} {...actions} /></div>
+    <div className="entry-head"><Author entry={entry} /><EntryControls entry={entry} table="replies" onDelete={() => refresh(-1)} {...actions} /></div>
     {edit === null ? <p>{entry.body}</p> : <form className="entry-form reply-edit" onSubmit={event => {
       event.preventDefault();
       if (edit.trim()) run(async () => { await editReply(entry.id, edit.trim()); setEdit(null); await refresh(); }, 'Couldn’t save your edit. Try again.');
@@ -376,7 +376,7 @@ function ReplyCard({ entry, postId, newest, refresh, onChanged, ...actions }) {
     </div>
     {replying && <EntryForm table="replies" fields={{ post_id: postId, parent_reply_id: entry.id }}
       label={entry.profile?.username ? `Reply to @${entry.profile.username}` : 'Reply to this comment'} focus {...actions}
-      onSent={async () => { setReplying(false); setExpanded(true); setBranchRevision(value => value + 1); await refresh(); }} />}
+      onSent={async () => { setReplying(false); setExpanded(true); setBranchRevision(value => value + 1); await refresh(1); }} />}
     {expanded && <ReplyBranch key={branchRevision} postId={postId} parentId={entry.id} newest={newest} onChanged={onChanged} {...actions} />}
   </article>;
 }
@@ -385,7 +385,7 @@ function ReplyBranch({ postId, parentId = null, newest, onChanged, ...actions })
   const [page, setPage] = useState(0);
   const load = useCallback(() => getReplies(postId, parentId, newest, page), [postId, parentId, newest, page]);
   const resource = useResource(load);
-  const refresh = async () => { await Promise.all([resource.refresh(), onChanged()]); };
+  const refresh = async (delta = 0) => { onChanged(delta); await resource.refresh(); };
 
   return <div className={parentId ? 'reply-branch' : undefined}>
     <Status resource={resource} />
@@ -396,11 +396,11 @@ function ReplyBranch({ postId, parentId = null, newest, onChanged, ...actions })
       <span>Page {page + 1}</span>
       <button className="text-button" disabled={!(resource.items?.length > replyPageSize)} onClick={() => setPage(value => value + 1)}>Next</button>
     </nav>}
-    {!parentId && <EntryForm table="replies" fields={{ post_id: postId }} label="Write a reply" onSent={refresh} {...actions} />}
+    {!parentId && <EntryForm table="replies" fields={{ post_id: postId }} label="Write a reply" onSent={() => refresh(1)} {...actions} />}
   </div>;
 }
 
-function Replies({ post, refreshPosts, ...actions }) {
+function Replies({ post, onReplyChange, ...actions }) {
   const [newest, setNewest] = useState(false);
   return <section className="replies" aria-label="Replies">
     <div className="reply-toolbar">
@@ -408,11 +408,11 @@ function Replies({ post, refreshPosts, ...actions }) {
         <option value="oldest">Oldest</option><option value="newest">Newest</option>
       </select></label>
     </div>
-    <ReplyBranch key={String(newest)} postId={post.id} newest={newest} onChanged={refreshPosts} {...actions} />
+    <ReplyBranch key={String(newest)} postId={post.id} newest={newest} onChanged={onReplyChange} {...actions} />
   </section>;
 }
 
-function Post({ post, refresh, onRoom, campus, initiallyExpanded = false, canSave, saved, refreshBookmarks, ...actions }) {
+function Post({ post, refresh, update, onRoom, campus, initiallyExpanded = false, canSave, savedFeed, ...actions }) {
   const [expanded, setExpanded] = useState(initiallyExpanded);
   const postElement = useRef(null);
   const repliesId = useId();
@@ -434,13 +434,20 @@ function Post({ post, refresh, onRoom, campus, initiallyExpanded = false, canSav
       <div className="post-actions">
         <button className={post.liked ? 'liked' : ''} aria-pressed={post.liked} aria-label={post.liked ? 'Remove like' : 'Like post'} disabled={pending} onClick={() => {
           if (!actions.profile) return actions.requireProfile();
-          run(async () => { await setReaction(post, actions.userId); await refresh(); });
+          run(async () => {
+            await setReaction(post, actions.userId);
+            update(post.id, current => ({
+              ...current, liked: !post.liked,
+              reactionCount: Math.max(0, current.reactionCount + Number(!post.liked) - Number(current.liked)),
+            }));
+          });
         }}><Heart size={17} fill={post.liked ? 'currentColor' : 'none'} />{post.reactionCount || 'Like'}</button>
         <button aria-expanded={expanded} aria-controls={repliesId} onClick={() => setExpanded(value => !value)}><MessageCircle size={17} />{post.replyCount ? `${post.replyCount} ${post.replyCount === 1 ? 'reply' : 'replies'}` : 'Reply'}</button>
-        {canSave && <button type="button" className="post-save" aria-pressed={saved === true} aria-label={saved ? 'Remove saved post' : 'Save post'} disabled={pending || saved === undefined} onClick={() => run(async () => {
-          await setPostBookmark(post.id, !saved);
-          await refreshBookmarks();
-        }, 'Couldn’t update your saved posts. Try again.')}><Bookmark size={17} fill={saved ? 'currentColor' : 'none'} />{saved ? 'Saved' : 'Save'}</button>}
+        {canSave && <button type="button" className="post-save" aria-pressed={post.saved} aria-label={post.saved ? 'Remove saved post' : 'Save post'} disabled={pending} onClick={() => run(async () => {
+          await setPostBookmark(post.id, !post.saved);
+          if (savedFeed) await refresh();
+          else update(post.id, current => ({ ...current, saved: !post.saved }));
+        }, 'Couldn’t update your saved posts. Try again.')}><Bookmark size={17} fill={post.saved ? 'currentColor' : 'none'} />{post.saved ? 'Saved' : 'Save'}</button>}
         {campus?.can_manage && <button type="button" disabled={pending} onClick={() => run(async () => {
           await campusApi.pin(campus.room_id, post);
           await refresh();
@@ -448,86 +455,100 @@ function Post({ post, refresh, onRoom, campus, initiallyExpanded = false, canSav
         <EntryControls entry={post} table="posts" onDelete={refresh} {...actions} />
       </div>
       {error && <p className="error" role="alert">{error}</p>}
-      <div id={repliesId} hidden={!expanded}>{expanded && <Replies post={post} refreshPosts={refresh} {...actions} />}</div>
+      <div id={repliesId} hidden={!expanded}>{expanded && <Replies post={post} onReplyChange={delta => {
+        if (delta) update(post.id, current => ({ ...current, replyCount: Math.max(0, current.replyCount + delta) }));
+      }} {...actions} />}</div>
     </article>
   );
 }
 
-function Feed({ roomId, member, onRoom, postId, markRoomRead, filter = 'recent', memberships, canSave, campus, ...actions }) {
+function Feed({ roomId, member, onRoom, postId, markRoomRead, memberships, canSave, campus, ...actions }) {
   const [page, setPage] = useState(0);
+  const [cursors, setCursors] = useState([]);
+  const [filter, setFilter] = useState('recent');
   const [query, setQuery] = useState('');
   const [term, setTerm] = useState('');
   const [searchRoom, setSearchRoom] = useState('');
   const [searchSort, setSearchSort] = useState('relevance');
   const [feedSort, setFeedSort] = useState('latest');
   const searching = Boolean(term && !postId);
+  const cursor = cursors[page - 1];
+  function resetPage() {
+    setPage(0);
+    setCursors([]);
+  }
   useEffect(() => {
     const timer = setTimeout(() => {
       setTerm(query.trim());
-      setPage(0);
+      resetPage();
     }, query.trim() ? 300 : 0);
     return () => clearTimeout(timer);
   }, [query]);
   const savedFeed = filter === 'saved';
   const joinedFeed = filter === 'joined';
-  const joinedRooms = joinedFeed ? memberships.items : undefined;
   const campusFeed = Boolean(campus);
-  const load = useCallback(() => {
-    if (!member || (joinedFeed && !joinedRooms)) return Promise.resolve([]);
-    if (postId) return getPosts(roomId, actions.userId, postId, { campus: campusFeed });
-    return getFeedPage(roomId || (searching ? searchRoom : '') || null, actions.userId, {
-      term, filter, sort: searching ? searchSort : feedSort, page, campus: campusFeed,
+  const load = useCallback(signal => {
+    if (!member) return Promise.resolve([]);
+    return getFeedPage(roomId || (searching ? searchRoom : '') || null, {
+      term, filter, sort: searching ? searchSort : feedSort, page, postId, cursor, signal,
     });
-  }, [member, roomId, actions.userId, postId, joinedFeed, joinedRooms, page, campusFeed,
-    searching, searchRoom, term, filter, searchSort, feedSort]);
+  }, [member, roomId, postId, page, searching, searchRoom, term, filter, searchSort, feedSort, cursor]);
   const resource = useResource(load);
-  const bookmarkIds = useMemo(() => canSave && !savedFeed ? resource.items?.map(post => post.id) : null, [canSave, savedFeed, resource.items]);
-  const loadBookmarks = useCallback(() => bookmarkIds?.length ? getPostBookmarks(bookmarkIds) : Promise.resolve([]), [bookmarkIds]);
-  const bookmarks = useResource(loadBookmarks);
-  useRoomReadMarker(!query && !postId && !campusFeed && !page && feedSort === 'latest' ? roomId : null, 'posts', resource.error ? null : resource.items?.[0]?.id, markRoomRead);
+  useRoomReadMarker(!query && !postId && !campusFeed && !page && feedSort === 'latest' ? roomId : null, 'posts',
+    resource.error ? null : resource.items?.[0]?.id, markRoomRead);
   const pageSize = postId ? null : postFeedPageSize;
   const posts = pageSize ? resource.items?.slice(0, pageSize) : resource.items;
+  const update = (id, transform) => resource.update(items => items.map(post => post.id === id ? transform(post) : post));
+
+  function nextPage() {
+    if (feedSort === 'latest' && !searching && !campusFeed && posts?.length) {
+      const { id, created_at } = posts.at(-1);
+      setCursors(previous => [...previous.slice(0, page), { id, created_at }]);
+    }
+    setPage(value => value + 1);
+  }
 
   if (!member) return <div className="signin-state"><h3>Join the conversation</h3><p>Sign in to read posts, ask a question, or share something with other students.</p><button className="primary" onClick={actions.requireProfile}>Sign in or create an account <ArrowRight size={15} /></button></div>;
 
-  if (joinedFeed && (memberships.error || !joinedRooms)) return <Status resource={memberships} />;
   const emptyMessage = postId ? 'This post is no longer available.'
     : term ? 'No posts match your search. Try a shorter word or a different room.'
     : feedSort !== 'latest' ? 'No posts with enough activity yet. Try Latest.'
     : savedFeed ? (page ? 'No saved posts on this page.' : 'No saved posts yet.')
-    : joinedFeed ? (joinedRooms.length ? 'No posts in your joined rooms yet.' : 'Join a room to see its posts here.')
+    : joinedFeed ? (memberships?.items?.length ? 'No posts in your joined rooms yet.' : 'Join a room to see its posts here.')
     : 'No posts in this room yet.';
 
   return (
     <div className="feed">
+      {canSave && !roomId && !postId && <nav className="view-switch personal-feed-switch" aria-label="Post filters">
+        {feedFilters.map(([value, label]) => <button key={value} aria-pressed={filter === value} onClick={() => { setFilter(value); resetPage(); }}>{label}</button>)}
+      </nav>}
       {!postId && <div className="post-search" role="search" aria-label="Post search">
         <label className="post-search-input"><Search size={17} aria-hidden="true" />
           <input type="search" aria-label="Search posts" placeholder="Search posts" maxLength={120} value={query} onChange={event => setQuery(event.target.value)} />
         </label>
         {query.trim() && <>
-          {!roomId && <select aria-label="Filter search by room" value={searchRoom} onChange={event => { setSearchRoom(event.target.value); setPage(0); }}>
+          {!roomId && <select aria-label="Filter search by room" value={searchRoom} onChange={event => { setSearchRoom(event.target.value); resetPage(); }}>
             <option value="">All rooms</option>
             {rooms.map(room => <option key={room.id} value={room.id}>{room.name}</option>)}
           </select>}
-          <select aria-label="Sort search results" value={searchSort} onChange={event => { setSearchSort(event.target.value); setPage(0); }}>
+          <select aria-label="Sort search results" value={searchSort} onChange={event => { setSearchSort(event.target.value); resetPage(); }}>
             <option value="relevance">Relevance</option>
             <option value="latest">Recency</option>
           </select>
         </>}
       </div>}
       {!postId && !query.trim() && <nav className="view-switch post-sort" aria-label="Sort posts">
-        {feedOrders.map(([value, label]) => <button key={value} aria-pressed={feedSort === value} onClick={() => { setFeedSort(value); setPage(0); }}>{label}</button>)}
+        {feedOrders.map(([value, label]) => <button key={value} aria-pressed={feedSort === value} onClick={() => { setFeedSort(value); resetPage(); }}>{label}</button>)}
       </nav>}
       <Status resource={resource} loading={searching ? 'Searching posts…' : 'Loading posts…'} />
-      {bookmarks.error && <p className="error" role="status">Couldn’t load your saved posts. <button className="text-button" onClick={bookmarks.refresh}>Try again</button></p>}
       {postId && <button className="text-button" onClick={() => onRoom(roomId, 'posts')}>All posts in this room</button>}
       {posts?.length === 0 && <p className="state" role="status">{emptyMessage}</p>}
       {posts?.map(post => <Post key={post.id} post={post} refresh={resource.refresh} onRoom={onRoom} campus={campus} initiallyExpanded={Boolean(postId)}
-        canSave={canSave} saved={savedFeed ? true : bookmarks.items?.includes(post.id)} refreshBookmarks={savedFeed ? resource.refresh : bookmarks.refresh} {...actions} />)}
+        canSave={canSave} savedFeed={savedFeed} update={update} {...actions} />)}
       {pageSize && (page > 0 || resource.items?.length > pageSize) && <nav className="pagination" aria-label="Post pages">
         <button className="text-button" disabled={page === 0} onClick={() => setPage(value => value - 1)}>Previous</button>
         <span>Page {page + 1}</span>
-        <button className="text-button" disabled={!(resource.items?.length > pageSize)} onClick={() => setPage(value => value + 1)}>Next</button>
+        <button className="text-button" disabled={!(resource.items?.length > pageSize)} onClick={nextPage}>Next</button>
       </nav>}
     </div>
   );
@@ -631,7 +652,6 @@ function App() {
   const [admin, setAdmin] = useState(null);
   const [roleError, setRoleError] = useState(false);
   const [roleRetry, setRoleRetry] = useState(0);
-  const [feedPreference, setFeedPreference] = useState(null);
   const userId = sessionUser?.id;
   const registration = registrationState?.userId === userId ? registrationState?.status : null;
   const member = Boolean(userId && registration?.complete);
@@ -641,7 +661,6 @@ function App() {
   const specialView = helpView || ['ambassadors', 'admin', 'messages', 'members', 'verification', 'globe', 'campus', 'welcome'].includes(view);
   const activityUserId = sessionUser?.email_confirmed_at && !sessionUser.is_anonymous ? userId : null;
   const canMessage = Boolean(member && sessionUser?.email_confirmed_at && profile);
-  const filter = canMessage && !roomId && !postId && feedPreference?.userId === userId ? feedPreference.filter : 'recent';
   const needsMemberships = !specialView || view === 'welcome';
   const loadMemberships = useCallback(() => canMessage && needsMemberships ? getRoomMemberships() : Promise.resolve([]), [canMessage, needsMemberships, userId]);
   const memberships = useResource(loadMemberships);
@@ -740,7 +759,6 @@ function App() {
     if (destination.origin !== window.location.origin) { window.location.assign(destination.href); return; }
     window.history.pushState(null, '', destination.href);
     setRoute({ ...currentRoute(destination), roomId: nextRoom, view: nextView });
-    setFeedPreference(null);
     setMobile(false);
     if (['globe', 'campus', 'welcome'].includes(nextView) || nextCountry || place?.editProfile || place?.editDetails || place?.showRecommendations) window.scrollTo(0, 0);
   }
@@ -777,12 +795,10 @@ function App() {
   }
 
   useEffect(() => {
-    const update = () => { setRoute(currentRoute(window.location)); setFeedPreference(null); };
+    const update = () => setRoute(currentRoute(window.location));
     window.addEventListener('popstate', update);
     return () => window.removeEventListener('popstate', update);
   }, []);
-
-  useEffect(() => { setFeedPreference(null); }, [userId]);
 
   useEffect(() => {
     if (!mobile) return;
@@ -915,13 +931,10 @@ function App() {
                 ) : <h2>Conversations</h2>}
                 {view === 'posts' && <button className="primary" onClick={() => profile ? setModal('compose') : requireProfile()}><Plus size={17} /> New post</button>}
               </div>
-              {canMessage && !room && !postId && <nav className="view-switch personal-feed-switch" aria-label="Post filters">
-                {feedFilters.map(([value, label]) => <button key={value} aria-pressed={filter === value} onClick={() => setFeedPreference({ userId, filter: value })}>{label}</button>)}
-              </nav>}
               {view === 'chat' ? (
                 <Chat key={roomId} roomId={roomId} member={member} markRoomRead={notifications.readRoom} {...actions} />
               ) : (
-                <Feed key={`${userId}:${roomId}:${revision}:${postId}:${filter}`} roomId={roomId} postId={postId} member={member} filter={filter} memberships={memberships} canSave={canMessage} onRoom={navigate} markRoomRead={notifications.readRoom} {...actions} />
+                <Feed key={`${userId}:${roomId}:${revision}:${postId}`} roomId={roomId} postId={postId} member={member} memberships={memberships} canSave={canMessage} onRoom={navigate} markRoomRead={notifications.readRoom} {...actions} />
               )}
             </section>
 

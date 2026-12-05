@@ -277,3 +277,30 @@ test('image staging and publishing are isolated from unauthorized users and dele
   assert.ok(!cleanup.includes(image));
   await assert.rejects(() => publish(2, id(101), room, [disposable]), { code: 'P0002' });
 });
+
+test('one feed request returns only visible cards and keeps Latest pages stable across inserts', async () => {
+  const exact = (n, target, pid) => rpc(n,
+    "select public.post_feed_page(filter_room => $1,target_post => $2) as value", [target, pid]);
+  const [campusCard] = await exact(2, room, post.id);
+  assert.equal(campusCard.body, 'Private discussion @campus_member_9');
+  assert.equal(campusCard.replyCount, 1);
+  assert.equal(campusCard.profile.username, 'campus_member_2');
+  assert.equal(campusCard.profile.avatar_path, null);
+  assert.ok(!('school' in campusCard.profile));
+  assert.deepEqual(await exact(2, null, post.id), [], 'public exact links cannot cross into Campus');
+  assert.deepEqual(await exact(9, room, post.id), []);
+  await assert.rejects(() => as(null, 'select public.post_feed_page()', [], 'anon'), denied);
+
+  await db.query(`insert into public.posts (room_id,author_id,body,created_at)
+    select 'university-careers',$1,'Local pagination fixture',now() - make_interval(secs => n)
+    from generate_series(1,35) n`, [id(2)]);
+  const first = await rpc(9, "select public.post_feed_page('university-careers') as value");
+  assert.equal(first.length, 31);
+  const last = first[29];
+  await as(9, "insert into public.posts(room_id,body) values('university-careers','Newer concurrent topic')");
+  const next = await rpc(9, "select public.post_feed_page('university-careers', before_at => $1, before_post => $2) as value",
+    [last.created_at, last.id]);
+  assert.equal(next.length, 5);
+  assert.equal(next[0].id, first[30].id);
+  assert.equal(new Set([...first.slice(0, 30), ...next].map(item => item.id)).size, 35);
+});

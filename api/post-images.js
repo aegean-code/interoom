@@ -28,7 +28,7 @@ function unavailable(operation, error) {
   return failed('Post images are temporarily unavailable. Try again.', 503);
 }
 
-export async function POST(request) {
+async function uploadImage(request) {
   const connection = clients(request);
   if (!connection) return failed('Image uploads are temporarily unavailable.', 503);
   const { viewer, service, token } = connection;
@@ -61,7 +61,7 @@ export async function POST(request) {
   return json({ id }, 201);
 }
 
-export async function GET(request) {
+async function readImage(request) {
   const connection = clients(request);
   if (!connection) return failed('Post images are temporarily unavailable.', 503);
   const { viewer, service, token } = connection;
@@ -81,8 +81,18 @@ export async function GET(request) {
   const id = new URL(request.url).searchParams.get('id') ?? '';
   if (!/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(id)) return failed('Image unavailable.', 404);
   const visible = await viewer.from('post_images').select('id').eq('id', id).maybeSingle();
-  if (visible.error?.code === '42501' || !visible.data) return failed('Image unavailable.', 404);
+  if (visible.error && visible.error.code !== '42501') return unavailable('check attachment access', visible.error);
+  if (!visible.data) return failed('Image unavailable.', 404);
   const image = await service.storage.from(bucket).download(storagePath(visible.data.id));
   if (image.error) return unavailable('read attachment', image.error);
   return new Response(image.data, { headers: { ...noCache, 'Content-Type': 'image/jpeg' } });
 }
+
+
+export default {
+  async fetch(request) {
+    if (request.method === 'POST') return uploadImage(request);
+    if (request.method === 'GET') return readImage(request);
+    return new Response(null, { status: 405, headers: { ...noCache, Allow: 'GET, POST' } });
+  },
+};

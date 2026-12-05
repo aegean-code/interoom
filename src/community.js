@@ -1,6 +1,6 @@
 import { createBrowserClient } from '@supabase/ssr';
 import { isInteroomHost } from './routing';
-import { loadPosts, loadFeedPage } from './posts';
+import { loadFeedPage } from './posts';
 import { loadOwnProfile } from './profiles';
 
 const url = import.meta.env.VITE_SUPABASE_URL;
@@ -24,11 +24,8 @@ export async function saveProfile(id, profile, exists) {
   else await data(await supabase.from('profiles').insert({ id, ...profile }));
   return getProfile(id);
 }
-export async function getPosts(roomId, userId, postId = null, options) {
-  return loadPosts(supabase, roomId, userId, postId, options);
-}
-export function getFeedPage(roomId, userId, options) {
-  return loadFeedPage(supabase, roomId, userId, options);
+export function getFeedPage(roomId, options) {
+  return loadFeedPage(supabase, roomId, options);
 }
 export async function publishPost({ requestId, roomId, title, body, images }) {
   return data(await supabase.rpc('publish_post', {
@@ -38,10 +35,6 @@ export async function publishPost({ requestId, roomId, title, body, images }) {
 export async function getRoomMemberships() {
   const rows = await data(await supabase.from('room_memberships').select('room_id'));
   return rows.map(row => row.room_id);
-}
-export async function getPostBookmarks(postIds) {
-  const rows = await data(await supabase.from('post_bookmarks').select('post_id').in('post_id', postIds));
-  return rows.map(row => row.post_id);
 }
 async function setPersonalItem(table, column, id, enabled) {
   if (!enabled) return data(await supabase.from(table).delete().eq(column, id));

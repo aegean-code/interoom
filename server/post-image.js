@@ -1,13 +1,16 @@
 import sharp from 'sharp';
+import { photoFormat } from '../src/photo-image.js';
 
 export const imageInputLimit = 3 * 1024 * 1024;
 const imageOutputLimit = 1024 * 1024;
 
 export async function sanitizePostImage(bytes) {
   if (!bytes.length || bytes.length > imageInputLimit) throw new Error('Image size is unsupported.');
+  const format = photoFormat(bytes);
+  if (!format) throw new Error('Unsupported image format.');
   const source = sharp(bytes, { limitInputPixels: 20_000_000, failOn: 'warning' });
   const metadata = await source.metadata();
-  if (!['jpeg', 'png', 'webp'].includes(metadata.format) || (metadata.pages ?? 1) > 1) {
+  if (metadata.format !== format || (metadata.pages ?? 1) > 1) {
     throw new Error('Choose a still JPEG, PNG or WebP image.');
   }
   // Sharp drops EXIF, XMP, IPTC and other source metadata by default.
