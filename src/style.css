@@ -145,12 +145,12 @@ h1, h2, p { margin-top: 0; }
 .author { display: flex; gap: 10px; align-items: center; min-width: 0; }
 .avatar { width: 34px; height: 34px; border-radius: 50%; background: #e4eadc; color: #436047; display: grid; place-items: center; font-size: 11px; flex-shrink: 0; }
 .author strong { font-size: 12px; display: block; overflow-wrap: anywhere; font-weight: 600; }
-.author small { display: block; font-size: 10px; color: var(--muted); line-height: 1.7; margin-top: 3px; }
+.author small { display: block; overflow-wrap: anywhere; font-size: 11px; color: var(--muted); line-height: 1.7; margin-top: 3px; }
 .room-tag { display: flex; align-items: center; gap: 4px; background: #edf0e5; color: #526149; border: 0; border-radius: 3px; padding: 5px 7px; font-size: 10px; }
 .post-body, .short-entry>p { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; line-height: 1.85; margin: 19px 0; }
-.post-actions { display: flex; align-items: center; gap: 20px; border-top: 1px solid #eeebe5; padding-top: 13px; }
-.post-actions>button { display: flex; align-items: center; gap: 7px; border: 0; background: none; color: var(--muted); padding: 5px 0; font-size: 11px; }
-.post-actions>button[aria-pressed=true] { color: #a4496d; }
+.post-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; border-top: 1px solid #eeebe5; padding-top: 8px; }
+.post-actions>button { display: flex; align-items: center; gap: 7px; min-height: 36px; border: 0; background: none; color: var(--muted); padding: 5px 0; font-size: 12px; }
+.post-actions>button:hover, .post-actions>button[aria-pressed=true] { color: var(--accent); }
 .entry-controls { display: flex; align-items: center; gap: 10px; margin-left: auto; }
 .entry-controls .text-button { font-size: 11px; }
 .danger, .error { color: #a03548; }
@@ -184,6 +184,7 @@ dialog::backdrop { background: #29242c66; }
 .auth-form input { font-size: 16px; }
 .mobile-backdrop { position: fixed; inset: 0; z-index: 19; background: #29242c66; border: 0; }
 .skip-link { position: fixed; top: -70px; left: 15px; z-index: 100; background: var(--paper); color: var(--accent); padding: 10px; }
+.skip-link:not(:focus) { clip-path: inset(50%); }
 .skip-link:focus { top: 12px; }
 @media (max-width: 1150px) {
   .sidebar { width: 210px; padding-left: 13px; padding-right: 13px; }
@@ -225,7 +226,8 @@ dialog::backdrop { background: #29242c66; }
   .signin-state { padding: 30px 24px; min-height: 230px; }
   .post { padding: 19px; }
   .entry-head { flex-wrap: wrap; }
-  .post-actions { gap: 17px; }
+  .post-actions { gap: 3px 14px; }
+  .post-actions>button { min-height: 44px; }
   .chat-log { padding: 0 18px; }
   .entry-input textarea, .dialog-form input, .dialog-form select, .dialog-form textarea { font-size: 16px; }
   .page-intro h1 { font-size: 32px; }
@@ -355,6 +357,7 @@ dialog::backdrop { background: #29242c66; }
 .post-search-input { display: flex; flex: 1 1 180px; align-items: center; gap: 8px; min-width: 0; padding: 0 11px; }
 .post-search-input, .post-search select { min-height: 42px; border: 1px solid var(--line); border-radius: 5px; background: var(--paper); color: inherit; }
 .post-search-input input { min-width: 0; width: 100%; padding: 8px 0; border: 0; background: transparent; color: inherit; font-size: 16px; }
+.post-search-input:focus-within { border-color: var(--accent); }
 .post-search select { max-width: 100%; padding: 5px 8px; }
 .post-title { margin: 15px 0 0; overflow-wrap: anywhere; font-size: 17px; }
 .post-title + .post-body { margin-top: 6px; }
@@ -364,7 +367,7 @@ dialog::backdrop { background: #29242c66; }
 .reply-branch { margin-left: 8px; padding-left: 12px; border-left: 1px solid var(--line); }
 .reply-branch .reply-branch { margin-left: 0; padding-left: 0; border-left: 0; }
 .reply-actions { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; }
-.reply-actions button { min-height: 36px; }
+.reply-actions button { min-height: 44px; }
 .reply-edit textarea { width: 100%; padding: 9px; border: 1px solid var(--line); border-radius: 5px; font-size: 16px; }
 .post-image-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0 0 14px; }
 .post-image-grid:has(> :only-child) { grid-template-columns: minmax(0, 1fr); }

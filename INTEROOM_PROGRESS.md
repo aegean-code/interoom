@@ -301,3 +301,9 @@ The existing composer now has an optional 120-character title, a 2,000-character
 Publishing opens the exact saved discussion. Public links retain their existing route, and Campus links include the institution and continue through the existing membership gate. Files include `src/main.jsx`, `src/routing.js`, `src/style.css`, and the focused routing and Campus tests. The image migration supplies the existing retry mechanism and a dedicated expired-upload error.
 
 The focused routing and Campus suites and production build passed. The batch is committed locally and awaits rollout. Next is the small visual pass and desktop/mobile verification.
+
+## Posts update — accessibility and responsive spacing
+
+Kept the current colors and card layout. Feed actions wrap at narrow widths, reply actions have larger touch targets, usernames can wrap, and search has a visible focus treatment and descriptive loading and empty states. Reply controls identify the discussion they expand. Exact links bring the post into view.
+
+Files include `src/main.jsx`, `src/async-ui.jsx`, and `src/style.css`. No database migration. The production build passed. Chromium ran the real app at 1280px, 390px, and 320px with isolated HTTP responses, covering search, feed controls, threaded discussion, image previews and lightbox, input preservation after a failed publish, and reloading the exact post link. No production records were used. This batch is committed locally and awaits rollout. Next is request consolidation, pagination, and full regression testing.

@@ -48,9 +48,9 @@ export function useAction() {
   return { pending, error, run, clearError: () => setError('') };
 }
 
-export function Status({ resource }) {
+export function Status({ resource, loading = 'Loading…' }) {
   if (resource.error) {
     return <p className="state" role="status">Couldn’t load this. <button className="text-button" onClick={resource.refresh}>Try again</button></p>;
   }
-  return resource.items ? null : <p className="state" role="status">Loading…</p>;
+  return resource.items ? null : <p className="state" role="status">{loading}</p>;
 }

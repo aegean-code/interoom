@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
   ArrowLeft, ArrowRight, ArrowUpRight, Bookmark, Compass, Flag, Globe2, GraduationCap, Hash, Heart, ShieldCheck,
@@ -56,6 +56,7 @@ function OrbitalGlobe() {
 
 function Modal({ title, close, children, busy = false }) {
   const dialog = useRef(null);
+  const headingId = useId();
   useEffect(() => {
     const element = dialog.current;
     element.showModal();
@@ -63,9 +64,9 @@ function Modal({ title, close, children, busy = false }) {
   }, []);
 
   return (
-    <dialog ref={dialog} aria-labelledby="dialog-title" onCancel={event => { event.preventDefault(); if (!busy) close(); }}>
+    <dialog ref={dialog} aria-labelledby={headingId} onCancel={event => { event.preventDefault(); if (!busy) close(); }}>
       <div className="dialog-title">
-        <h2 id="dialog-title">{title}</h2>
+        <h2 id={headingId}>{title}</h2>
         <button className="icon-button" aria-label="Close" disabled={busy} onClick={close}><X size={20} /></button>
       </div>
       {children}
@@ -337,7 +338,7 @@ function EntryForm({ table, fields, profile, requireProfile, onSent, label, focu
     }}>
       <div className="entry-input">
         <textarea autoFocus={focus} aria-label={label} placeholder={label} rows={2} maxLength={1000} value={body} onChange={event => setBody(event.target.value)} />
-        <button className="primary" aria-label="Send" disabled={pending || !body.trim()}><Send size={17} /></button>
+        <button className="primary" aria-label={table === 'replies' ? 'Send reply' : 'Send'} disabled={pending || !body.trim()}><Send size={17} /></button>
       </div>
       {error && <p className="error" role="alert">{error}</p>}
     </form>
@@ -413,10 +414,15 @@ function Replies({ post, refreshPosts, ...actions }) {
 
 function Post({ post, refresh, onRoom, campus, initiallyExpanded = false, canSave, saved, refreshBookmarks, ...actions }) {
   const [expanded, setExpanded] = useState(initiallyExpanded);
+  const postElement = useRef(null);
+  const repliesId = useId();
+  useEffect(() => {
+    if (initiallyExpanded) postElement.current?.scrollIntoView({ block: 'nearest' });
+  }, [initiallyExpanded]);
   const { run, pending, error } = useAction();
 
   return (
-    <article className="post" id={`post-${post.id}`}>
+    <article className="post" ref={postElement}>
       <div className="entry-head">
         <Author entry={post} />
         {campus ? (post.campus_pinned_at && <span className="campus-pinned-label"><Pin size={14} aria-hidden="true" /> Announcement</span>)
@@ -430,7 +436,7 @@ function Post({ post, refresh, onRoom, campus, initiallyExpanded = false, canSav
           if (!actions.profile) return actions.requireProfile();
           run(async () => { await setReaction(post, actions.userId); await refresh(); });
         }}><Heart size={17} fill={post.liked ? 'currentColor' : 'none'} />{post.reactionCount || 'Like'}</button>
-        <button aria-expanded={expanded} onClick={() => setExpanded(!expanded)}><MessageCircle size={17} />{post.replyCount ? `${post.replyCount} ${post.replyCount === 1 ? 'reply' : 'replies'}` : 'Reply'}</button>
+        <button aria-expanded={expanded} aria-controls={repliesId} onClick={() => setExpanded(value => !value)}><MessageCircle size={17} />{post.replyCount ? `${post.replyCount} ${post.replyCount === 1 ? 'reply' : 'replies'}` : 'Reply'}</button>
         {canSave && <button type="button" className="post-save" aria-pressed={saved === true} aria-label={saved ? 'Remove saved post' : 'Save post'} disabled={pending || saved === undefined} onClick={() => run(async () => {
           await setPostBookmark(post.id, !saved);
           await refreshBookmarks();
@@ -442,7 +448,7 @@ function Post({ post, refresh, onRoom, campus, initiallyExpanded = false, canSav
         <EntryControls entry={post} table="posts" onDelete={refresh} {...actions} />
       </div>
       {error && <p className="error" role="alert">{error}</p>}
-      {expanded && <Replies post={post} refreshPosts={refresh} {...actions} />}
+      <div id={repliesId} hidden={!expanded}>{expanded && <Replies post={post} refreshPosts={refresh} {...actions} />}</div>
     </article>
   );
 }
@@ -499,7 +505,7 @@ function Feed({ roomId, member, onRoom, postId, markRoomRead, filter = 'recent',
           <input type="search" aria-label="Search posts" placeholder="Search posts" maxLength={120} value={query} onChange={event => setQuery(event.target.value)} />
         </label>
         {query.trim() && <>
-          {!roomId && <select aria-label="Search room" value={searchRoom} onChange={event => { setSearchRoom(event.target.value); setPage(0); }}>
+          {!roomId && <select aria-label="Filter search by room" value={searchRoom} onChange={event => { setSearchRoom(event.target.value); setPage(0); }}>
             <option value="">All rooms</option>
             {rooms.map(room => <option key={room.id} value={room.id}>{room.name}</option>)}
           </select>}
@@ -512,10 +518,10 @@ function Feed({ roomId, member, onRoom, postId, markRoomRead, filter = 'recent',
       {!postId && !query.trim() && <nav className="view-switch post-sort" aria-label="Sort posts">
         {feedOrders.map(([value, label]) => <button key={value} aria-pressed={feedSort === value} onClick={() => { setFeedSort(value); setPage(0); }}>{label}</button>)}
       </nav>}
-      <Status resource={resource} />
+      <Status resource={resource} loading={searching ? 'Searching posts…' : 'Loading posts…'} />
       {bookmarks.error && <p className="error" role="status">Couldn’t load your saved posts. <button className="text-button" onClick={bookmarks.refresh}>Try again</button></p>}
       {postId && <button className="text-button" onClick={() => onRoom(roomId, 'posts')}>All posts in this room</button>}
-      {posts?.length === 0 && <p className="state">{emptyMessage}</p>}
+      {posts?.length === 0 && <p className="state" role="status">{emptyMessage}</p>}
       {posts?.map(post => <Post key={post.id} post={post} refresh={resource.refresh} onRoom={onRoom} campus={campus} initiallyExpanded={Boolean(postId)}
         canSave={canSave} saved={savedFeed ? true : bookmarks.items?.includes(post.id)} refreshBookmarks={savedFeed ? resource.refresh : bookmarks.refresh} {...actions} />)}
       {pageSize && (page > 0 || resource.items?.length > pageSize) && <nav className="pagination" aria-label="Post pages">
