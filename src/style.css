@@ -385,3 +385,9 @@ dialog::backdrop { background: #29242c66; }
 .post-image-dialog > button { display: flex; margin: 0 0 8px auto; }
 .post-image-dialog > img { display: block; max-width: 100%; max-height: 78dvh; margin: auto; object-fit: contain; }
 .post-compose label > small { color: var(--muted); justify-self: end; }
+
+.member-badges { display:flex; flex-wrap:wrap; gap:5px; margin:5px 0; padding:0; list-style:none; }
+.member-badge { display:inline-flex; gap:4px; align-items:center; font-size:11px; line-height:1.35; border:1px solid #d9dfd2; border-radius:4px; background:#f1f3eb; padding:3px 6px; }
+.member-badge.ambassador-award { border-color:#d7bbab; background:var(--accent-soft); }
+.profile-badges { padding-block:10px; border-block-start:1px solid var(--line); }
+.profile-badges h3 { font-size:14px; margin:0 0 6px; }

@@ -18,6 +18,7 @@ import { CampusPage } from './campus';
 import { campusApi } from './campus-api';
 import { GettingStarted } from './getting-started';
 import { AmbassadorBadge, AmbassadorDirectory } from './ambassadors';
+import { AccountBadges, MemberBadges } from './badges';
 import { authCallbackFailure, authErrorMessage, cleanAuthCallbackUrl, emailRequests, googleSignInAvailable, googleSignInUrl, initialAuthSession, sendAuthEmail } from './auth';
 import { MessagesPage, UnreadBadge, useMessaging } from './messaging';
 import { NotificationBell, useNotifications, useRoomReadMarker } from './notifications';
@@ -197,7 +198,9 @@ function AuthForm({ userId, profile, registration, metadata, recovery, initialMo
       </>}
       {userId && !registration?.required && !useInstitution && <button type="button" className="text-button" disabled={pending} onClick={() => setUseInstitution(true)}>Choose a campus from the institution list</button>}
       {userId && !registration?.required && useInstitution && <button type="button" className="text-button" disabled={pending} onClick={() => setUseInstitution(false)}>Use optional profile fields</button>}
-      <AmbassadorBadge appointment={profile?.ambassadors} /><StudentBadge verification={profile?.student_verifications} />
+      {userId && profile && registration?.complete && <AccountBadges userId={userId}>
+        <AmbassadorBadge appointment={profile.ambassadors} /><StudentBadge verification={profile.student_verifications} />
+      </AccountBadges>}
     </>}
     {error && <p className="error" role="alert">{error}</p>}
     {!recovery && (mode === 'signup' || needsOnboarding) && <HelpLinks registration />}
@@ -310,6 +313,7 @@ function Author({ entry }) {
       <div>
         <strong>{entry.profile?.name || 'Member'}</strong>
         <AmbassadorBadge appointment={entry.profile?.ambassadors} /><StudentBadge verification={entry.profile?.student_verifications} />
+        <MemberBadges badges={entry.badges} achievementsOnly />
         <small>
           {entry.profile?.username && <span>@{entry.profile.username} · </span>}
           {entry.profile?.country && <span>{entry.profile.country} · </span>}

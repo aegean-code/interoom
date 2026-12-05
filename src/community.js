@@ -44,7 +44,7 @@ async function setPersonalItem(table, column, id, enabled) {
 export const setRoomMembership = (roomId, joined) => setPersonalItem('room_memberships', 'room_id', roomId, joined);
 export const setPostBookmark = (postId, saved) => setPersonalItem('post_bookmarks', 'post_id', postId, saved);
 export async function getReplies(postId, parentId, newestFirst, page) {
-  return data(await supabase.rpc('post_thread', {
+  return data(await supabase.rpc('post_thread_with_badges', {
     target_post: postId, parent_comment: parentId, newest_first: newestFirst, page_number: page,
   }));
 }

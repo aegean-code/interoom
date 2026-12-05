@@ -13,6 +13,7 @@ export function createMembersApi(client) {
     return data;
   }
   return {
+    badges: targets => rpc('member_badges', { targets }),
     list: (search = '', section = 'discover', page = 0) => rpc('social_directory', { search_text: search, section, page_number: page }),
     recommend: (search = '', filter = 'all', page = 0) => rpc('social_recommendations', { search_text: search, match_filter: filter, page_number: page }),
     countries: () => rpc('social_globe_countries'),

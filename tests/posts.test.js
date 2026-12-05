@@ -8,7 +8,7 @@ function fixture(respond) {
   const client = createClient('https://test.example', 'public-test-key', {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
     global: { fetch: async (input, init) => {
-      assert.equal(new URL(input).pathname, '/rest/v1/rpc/post_feed_page');
+      assert.equal(new URL(input).pathname, '/rest/v1/rpc/post_feed_with_badges');
       assert.equal(init.method, 'POST');
       calls.push(JSON.parse(init.body));
       return respond(init);
