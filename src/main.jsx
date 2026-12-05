@@ -6,10 +6,11 @@ import {
 } from 'lucide-react';
 import {
   addEntry, deleteEntry, editReply, getFeedPage, getAdminStatus, getMessages, getPostBookmarks, getPosts, getProfile,
-  getRegistrationStatus, getReplies, getRoomMemberships, reportEntry, saveOptionalRegistration,
+  getRegistrationStatus, getReplies, getRoomMemberships, publishPost, reportEntry, saveOptionalRegistration,
   saveProfile, saveRegistration, searchInstitutions, setPostBookmark, setReaction, setRoomMembership, supabase,
 } from './community';
 import { postFeedPageSize } from './posts';
+import { PostImagePicker, PostImages, uploadPostImage } from './post-images';
 import { roomById, rooms } from './rooms';
 import { campusIdFromRoom, currentRoute, roomUrl } from './routing';
 import { Status, useAction, useResource } from './async-ui';
@@ -211,26 +212,36 @@ function AuthForm({ userId, profile, registration, metadata, recovery, initialMo
   </form>;
 }
 
-function Compose({ selectedRoom, campus, profile, close, onPosted }) {
+function Compose({ selectedRoom, campus, close, onPosted }) {
   const [roomId, setRoomId] = useState(selectedRoom || 'general');
   const [body, setBody] = useState('');
+  const [images, setImages] = useState([]);
+  const [preparing, setPreparing] = useState(false);
+  const uploaded = useRef(new Map());
+  const requestId = useRef(null);
   const { run, pending, error } = useAction();
 
   return (
     <form className="dialog-form" onSubmit={event => {
       event.preventDefault();
-      if (body.trim()) run(async () => {
-        await addEntry('posts', { room_id: roomId, body: body.trim() }, profile);
+      if (body.trim() && !preparing) run(async () => {
+        requestId.current ??= crypto.randomUUID();
+        for (const image of images) {
+          if (!uploaded.current.has(image)) uploaded.current.set(image, await uploadPostImage(image));
+        }
+        const post = await publishPost({ requestId: requestId.current, roomId, title: null,
+          body: body.trim(), images: images.map(image => uploaded.current.get(image)) });
         close();
-        onPosted(roomId);
-      });
+        onPosted(post.room_id);
+      }, cause => cause.photoMessage || 'Couldn’t publish your post. Try again.');
     }}>
       {campus ? <p>{campus.name}</p> : <label>Room<select value={roomId} onChange={event => setRoomId(event.target.value)}>
         {rooms.map(room => <option key={room.id} value={room.id}>{room.name}</option>)}
       </select></label>}
       <label>Post<textarea required rows={6} maxLength={2000} value={body} onChange={event => setBody(event.target.value)} /></label>
+      <PostImagePicker images={images} onChange={setImages} pending={pending} preparing={preparing} setPreparing={setPreparing} />
       {error && <p className="error" role="alert">{error}</p>}
-      <button className="primary" disabled={pending || !body.trim()}>Publish post</button>
+      <button className="primary" disabled={pending || preparing || !body.trim()}>Publish post</button>
     </form>
   );
 }
@@ -387,6 +398,7 @@ function Post({ post, refresh, onRoom, campus, initiallyExpanded = false, canSav
       </div>
       {post.title && <h3 className="post-title">{post.title}</h3>}
       <p className="post-body">{post.body}</p>
+      <PostImages images={post.post_images} />
       <div className="post-actions">
         <button className={post.liked ? 'liked' : ''} aria-pressed={post.liked} aria-label={post.liked ? 'Remove like' : 'Like post'} disabled={pending} onClick={() => {
           if (!actions.profile) return actions.requireProfile();
@@ -903,7 +915,7 @@ function App() {
           onWelcome={() => { setModal(null); navigate(null, 'welcome'); }} />
       </Modal>}
       {(modal === 'compose' || modal?.campus) && <Modal title="New post" close={() => setModal(null)}>
-        <Compose selectedRoom={modal?.campus?.room_id ?? roomId} campus={modal?.campus} profile={profile} close={() => setModal(null)} onPosted={nextRoom => {
+        <Compose selectedRoom={modal?.campus?.room_id ?? roomId} campus={modal?.campus} close={() => setModal(null)} onPosted={nextRoom => {
           if (!modal?.campus) navigate(roomId ? nextRoom : null);
           setRevision(value => value + 1);
         }} />

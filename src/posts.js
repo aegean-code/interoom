@@ -1,6 +1,6 @@
 // Reactions also connect posts to profiles. Select the author foreign key
 // explicitly so PostgREST does not confuse authors with people who reacted.
-const feedFields = 'id,room_id,author_id,title,body,created_at,profile:profiles!posts_author_id_fkey(name,avatar_path,country,ambassadors(school),student_verifications(user_id)),replies(count),reactions(count)';
+const feedFields = 'id,room_id,author_id,title,body,created_at,profile:profiles!posts_author_id_fkey(name,avatar_path,country,ambassadors(school),student_verifications(user_id)),replies(count),reactions(count),post_images(id,position)';
 
 export const savedPostsPageSize = 60;
 export const searchPostsPageSize = 30;

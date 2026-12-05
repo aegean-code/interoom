@@ -30,6 +30,11 @@ export async function getPosts(roomId, userId, postId = null, options) {
 export function getFeedPage(roomId, userId, options) {
   return loadFeedPage(supabase, roomId, userId, options);
 }
+export async function publishPost({ requestId, roomId, title, body, images }) {
+  return data(await supabase.rpc('publish_post', {
+    request_id: requestId, target_room: roomId, title, body, image_ids: images,
+  }));
+}
 export async function getRoomMemberships() {
   const rows = await data(await supabase.from('room_memberships').select('room_id'));
   return rows.map(row => row.room_id);

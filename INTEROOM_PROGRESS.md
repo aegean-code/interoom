@@ -285,3 +285,11 @@ Replies can target a comment in the same post. Branches open on demand, use sepa
 Files include `src/main.jsx`, `src/community.js`, `src/style.css`, `tests/campus.test.js`, and migration `20261205180328_threaded_replies.sql`. The migration preserves existing top-level replies and adds a same-post parent key, edit permissions, and a paginated invoker RPC.
 
 The eight focused database checks, build, and diff check passed. The batch is committed locally and awaits rollout. Browser verification is pending. Next is post images.
+
+## Posts update — private image attachments
+
+Post creation accepts up to four JPEG, PNG, or WebP images, with previews and removal. The existing profile photo decoder prepares smaller local previews. A Vercel Node.js function validates the bytes and re-encodes them with Sharp, discarding source metadata. Published images open in an accessible dialog. The private Supabase bucket accepts server writes only. Image requests use the viewer's JWT to verify that the viewer can still read the parent post. The frontend receives no permanent or signed Storage URLs.
+
+Files include `api/post-images.js`, `server/post-image.js`, `src/post-images.jsx`, the Posts integration and styles, `vercel.json`, and the focused attachment and Campus tests. Migration `20261205180330_post_images.sql` adds protected image metadata, transactional publication with a retry ID, and an orphan cleanup queue. The daily cleanup uses the Storage API and retains files tied to post moderation cases. Moderation evidence stays in the private bucket.
+
+The nine focused database checks, two image codec tests, production build and diff check passed. The batch is committed locally. Production rollout requires the database changes, a server-only `SUPABASE_SECRET_KEY` or `SUPABASE_SERVICE_ROLE_KEY`, and a Vercel `CRON_SECRET`. The real hosted image transport and cleanup remain unverified. Next is post creation polish.

@@ -239,3 +239,41 @@ test('threaded comments preserve privacy, notifications, and surviving descendan
   await as(9, 'delete from public.replies where id=$1', [parent.id]);
   assert.deepEqual((await thread(2, publicPost.id)).map(item => item.id), [child.id]);
 });
+
+test('image staging and publishing are isolated from unauthorized users and deletion preserves evidence', async () => {
+  const stage = async n => {
+    const { rows: [{ value }] } = await db.query('select public.post_image_reserve($1) as value', [id(n)]);
+    await db.query('update public.post_images set ready_at=now() where id=$1', [value]);
+    return value;
+  };
+  const publish = (n, nonce, target, images) => rpc(n,
+    "select public.publish_post($1,$2,'A photo','Attachments test',$3) as value", [nonce, target, images]);
+  const image = await stage(2);
+  const nonce = id(100);
+  await assert.rejects(() => as(2, 'select public.post_image_reserve($1)', [id(2)]), denied);
+  await assert.rejects(() => as(2, 'select public.post_image_sweep()'), denied);
+  await assert.rejects(() => publish(9, nonce, room, []), denied);
+  await assert.rejects(() => publish(9, nonce, 'general', [image]), { code: '22023' });
+  await assert.rejects(() => publish(2, nonce, room, [image, image]), { code: '22023' });
+  await assert.rejects(() => publish(2, nonce, room, Array(5).fill(image)), { code: '22023' });
+  assert.deepEqual(await as(2, 'select id from public.post_images where id=$1', [image]), []);
+  const item = await publish(2, nonce, room, [image]);
+  assert.deepEqual(await publish(2, nonce, 'general', []), item);
+  assert.deepEqual(await as(2, 'select id from public.post_images where id=$1', [image]), [{ id: image }]);
+  assert.deepEqual(await as(9, 'select id from public.post_images where id=$1', [image]), []);
+  assert.deepEqual(await as(3, 'select id from public.post_images where id=$1', [image]), []);
+  const mediaPath = `${image}.jpg`;
+  await db.query("insert into storage.objects(bucket_id,name) values('post-images',$1)", [mediaPath]);
+  assert.deepEqual(await as(2, "select name from storage.objects where bucket_id='post-images'"), []);
+  await assert.rejects(() => as(2, "insert into storage.objects(bucket_id,name) values('post-images','unverified.jpg')"), denied);
+  await as(4, "insert into public.reports(target_kind,target_id,reason) values('post',$1,'Photo evidence fixture')", [item.id]);
+  await as(2, 'delete from public.posts where id=$1', [item.id]);
+  assert.deepEqual(await as(2, 'select id from public.post_images where id=$1', [image]), []);
+  assert.deepEqual(await publish(2, nonce, room, [image]), item, 'a successful request never resurrects a deleted post');
+  const disposable = await stage(2);
+  await db.query("update public.post_images set created_at=now()-interval '2 days' where id in ($1,$2)", [image, disposable]);
+  const { rows: [{ value: cleanup }] } = await db.query('select public.post_image_sweep() as value');
+  assert.ok(cleanup.includes(disposable));
+  assert.ok(!cleanup.includes(image));
+  await assert.rejects(() => publish(2, id(101), room, [disposable]), { code: '22023' });
+});
