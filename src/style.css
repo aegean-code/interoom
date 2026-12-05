@@ -358,3 +358,4 @@ dialog::backdrop { background: #29242c66; }
 .post-search select { max-width: 100%; padding: 5px 8px; }
 .post-title { margin: 15px 0 0; overflow-wrap: anywhere; font-size: 17px; }
 .post-title + .post-body { margin-top: 6px; }
+.post-sort { justify-self: start; max-width: 100%; }

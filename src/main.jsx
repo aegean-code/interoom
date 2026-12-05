@@ -5,11 +5,11 @@ import {
   Mail, Menu, MessageCircle, Pause, Pin, Play, Plus, School, Search, Send, Trash2, Users, X,
 } from 'lucide-react';
 import {
-  addEntry, deleteEntry, findPosts, getAdminStatus, getMessages, getPostBookmarks, getPosts, getProfile,
+  addEntry, deleteEntry, getFeedPage, getAdminStatus, getMessages, getPostBookmarks, getPosts, getProfile,
   getRegistrationStatus, getReplies, getRoomMemberships, reportEntry, saveOptionalRegistration,
   saveProfile, saveRegistration, searchInstitutions, setPostBookmark, setReaction, setRoomMembership, supabase,
 } from './community';
-import { savedPostsPageSize, searchPostsPageSize } from './posts';
+import { postFeedPageSize } from './posts';
 import { roomById, rooms } from './rooms';
 import { campusIdFromRoom, currentRoute, roomUrl } from './routing';
 import { Status, useAction, useResource } from './async-ui';
@@ -30,7 +30,8 @@ import './style.css';
 const GlobePage = lazy(() => import('./student-globe'));
 const timestamp = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 const kinds = { posts: 'post', replies: 'reply', messages: 'message' };
-const feedFilters = [['recent', 'Recent'], ['joined', 'Joined rooms'], ['saved', 'Saved']];
+const feedFilters = [['recent', 'All rooms'], ['joined', 'Joined rooms'], ['saved', 'Saved']];
+const feedOrders = [['latest', 'Latest'], ['trending', 'Trending'], ['popular', 'Popular']];
 
 function OrbitalGlobe() {
   const [paused, setPaused] = useState(false);
@@ -365,6 +366,7 @@ function Feed({ roomId, member, onRoom, postId, markRoomRead, filter = 'recent',
   const [term, setTerm] = useState('');
   const [searchRoom, setSearchRoom] = useState('');
   const [searchSort, setSearchSort] = useState('relevance');
+  const [feedSort, setFeedSort] = useState('latest');
   const searching = Boolean(term && !postId);
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -377,21 +379,20 @@ function Feed({ roomId, member, onRoom, postId, markRoomRead, filter = 'recent',
   const joinedFeed = filter === 'joined';
   const joinedRooms = joinedFeed ? memberships.items : undefined;
   const campusFeed = Boolean(campus);
-  const publicRoomsOnly = !roomId && !postId && filter === 'recent';
   const load = useCallback(() => {
     if (!member || (joinedFeed && !joinedRooms)) return Promise.resolve([]);
-    if (searching) return findPosts(roomId || searchRoom || null, actions.userId, { term, filter, sort: searchSort, page });
-    return getPosts(roomId, actions.userId, postId, {
-      joinedRooms, savedPage: savedFeed ? page : undefined, campus: campusFeed, publicRoomsOnly,
+    if (postId) return getPosts(roomId, actions.userId, postId, { campus: campusFeed });
+    return getFeedPage(roomId || (searching ? searchRoom : '') || null, actions.userId, {
+      term, filter, sort: searching ? searchSort : feedSort, page, campus: campusFeed,
     });
-  }, [member, roomId, actions.userId, postId, joinedFeed, joinedRooms, savedFeed, page, campusFeed, publicRoomsOnly,
-    searching, searchRoom, term, filter, searchSort]);
+  }, [member, roomId, actions.userId, postId, joinedFeed, joinedRooms, page, campusFeed,
+    searching, searchRoom, term, filter, searchSort, feedSort]);
   const resource = useResource(load);
   const bookmarkIds = useMemo(() => canSave && !savedFeed ? resource.items?.map(post => post.id) : null, [canSave, savedFeed, resource.items]);
   const loadBookmarks = useCallback(() => bookmarkIds?.length ? getPostBookmarks(bookmarkIds) : Promise.resolve([]), [bookmarkIds]);
   const bookmarks = useResource(loadBookmarks);
-  useRoomReadMarker(!query && !postId && !campusFeed ? roomId : null, 'posts', resource.error ? null : resource.items?.[0]?.id, markRoomRead);
-  const pageSize = searching ? searchPostsPageSize : savedFeed ? savedPostsPageSize : null;
+  useRoomReadMarker(!query && !postId && !campusFeed && !page && feedSort === 'latest' ? roomId : null, 'posts', resource.error ? null : resource.items?.[0]?.id, markRoomRead);
+  const pageSize = postId ? null : postFeedPageSize;
   const posts = pageSize ? resource.items?.slice(0, pageSize) : resource.items;
 
   if (!member) return <div className="signin-state"><h3>Join the conversation</h3><p>Sign in to read posts, ask a question, or share something with other students.</p><button className="primary" onClick={actions.requireProfile}>Sign in or create an account <ArrowRight size={15} /></button></div>;
@@ -399,6 +400,7 @@ function Feed({ roomId, member, onRoom, postId, markRoomRead, filter = 'recent',
   if (joinedFeed && (memberships.error || !joinedRooms)) return <Status resource={memberships} />;
   const emptyMessage = postId ? 'This post is no longer available.'
     : term ? 'No posts match your search. Try a shorter word or a different room.'
+    : feedSort !== 'latest' ? 'No posts with enough activity yet. Try Latest.'
     : savedFeed ? (page ? 'No saved posts on this page.' : 'No saved posts yet.')
     : joinedFeed ? (joinedRooms.length ? 'No posts in your joined rooms yet.' : 'Join a room to see its posts here.')
     : 'No posts in this room yet.';
@@ -420,6 +422,9 @@ function Feed({ roomId, member, onRoom, postId, markRoomRead, filter = 'recent',
           </select>
         </>}
       </div>}
+      {!postId && !query.trim() && <nav className="view-switch post-sort" aria-label="Sort posts">
+        {feedOrders.map(([value, label]) => <button key={value} aria-pressed={feedSort === value} onClick={() => { setFeedSort(value); setPage(0); }}>{label}</button>)}
+      </nav>}
       <Status resource={resource} />
       {bookmarks.error && <p className="error" role="status">Couldn’t load your saved posts. <button className="text-button" onClick={bookmarks.refresh}>Try again</button></p>}
       {postId && <button className="text-button" onClick={() => onRoom(roomId, 'posts')}>All posts in this room</button>}
@@ -814,7 +819,7 @@ function App() {
                     <button aria-pressed={view === 'posts'} onClick={() => navigate(roomId, 'posts')}>Posts<UnreadBadge count={roomUnread(roomId, 'posts')} label="unread posts" /></button>
                     <button aria-pressed={view === 'chat'} onClick={() => navigate(roomId, 'chat')}>Room chat<UnreadBadge count={roomUnread(roomId, 'chat')} label="unread room messages" /></button>
                   </div>
-                ) : <h2>Recent conversations</h2>}
+                ) : <h2>Conversations</h2>}
                 {view === 'posts' && <button className="primary" onClick={() => profile ? setModal('compose') : requireProfile()}><Plus size={17} /> New post</button>}
               </div>
               {canMessage && !room && !postId && <nav className="view-switch personal-feed-switch" aria-label="Post filters">

@@ -5,13 +5,16 @@ const feedFields = 'id,room_id,author_id,title,body,created_at,profile:profiles!
 export const savedPostsPageSize = 60;
 export const searchPostsPageSize = 30;
 
-export async function searchPosts(client, roomId, userId, { term, filter, sort, page }) {
-  const { data: ids, error } = await client.rpc('search_post_ids', {
-    search_text: term, filter_room: roomId, scope: filter, sort_order: sort, page_number: page,
-  });
+export const postFeedPageSize = searchPostsPageSize;
+
+export async function loadFeedPage(client, roomId, userId, { term, filter, sort, page, campus }) {
+  const params = { filter_room: roomId, scope: filter, sort_order: sort, page_number: page };
+  const { data: ids, error } = await (term
+    ? client.rpc('search_post_ids', { ...params, search_text: term })
+    : client.rpc('feed_post_ids', params));
   if (error) throw error;
   if (!ids.length) return [];
-  const posts = await loadPosts(client, roomId, userId, null, { ids });
+  const posts = await loadPosts(client, roomId, userId, null, { ids, campus });
   const byId = new Map(posts.map(post => [post.id, post]));
   return ids.map(id => byId.get(id)).filter(Boolean);
 }

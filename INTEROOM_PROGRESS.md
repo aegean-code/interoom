@@ -269,3 +269,11 @@ Based on main at `a2864aa`. The existing feed now sends title, body, and reply s
 Files include `src/main.jsx`, `src/posts.js`, `src/community.js`, `src/style.css`, and `tests/campus.test.js`. Migration `20261205180046_post_search.sql` adds optional titles, partial GIN indexes, and an invoker-only search RPC. Existing posts keep their bodies and can have no title.
 
 The focused Campus/search suite and Vite production build passed. Hosted policies were checked read-only. This batch is committed locally and awaits rollout with the remaining Posts work. Next is server-side feed sorting.
+
+## Posts update — feed sorting
+
+Latest, Trending, and Popular now share the feed and its All rooms, Joined rooms, and Saved filters. Trending uses eligible activity from the past seven days with a 48-hour half-life. Popular counts overall participation. A member can contribute one reply signal and one reaction signal per post, and authors' own activity is excluded. Removing and re-adding a reaction does not refresh its timestamp. Existing undated reactions contribute to Popular.
+
+Files include the Posts UI and data loaders, `src/style.css`, and `tests/campus.test.js`. Migration `20261205180325_ranked_post_feeds.sql` adds ranked pagination, indexes, and private first-reaction history. Campus announcements retain priority within their room.
+
+The focused suite and production build passed. The batch is committed locally and awaits rollout. Next is threaded replies.

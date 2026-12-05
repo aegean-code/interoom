@@ -1,6 +1,6 @@
 import { createBrowserClient } from '@supabase/ssr';
 import { isInteroomHost } from './routing';
-import { loadPosts, searchPosts } from './posts';
+import { loadPosts, loadFeedPage } from './posts';
 import { loadOwnProfile } from './profiles';
 
 const url = import.meta.env.VITE_SUPABASE_URL;
@@ -27,8 +27,8 @@ export async function saveProfile(id, profile, exists) {
 export async function getPosts(roomId, userId, postId = null, options) {
   return loadPosts(supabase, roomId, userId, postId, options);
 }
-export function findPosts(roomId, userId, options) {
-  return searchPosts(supabase, roomId, userId, options);
+export function getFeedPage(roomId, userId, options) {
+  return loadFeedPage(supabase, roomId, userId, options);
 }
 export async function getRoomMemberships() {
   const rows = await data(await supabase.from('room_memberships').select('room_id'));

@@ -195,3 +195,24 @@ test('indexed post search ranks titles, matches reply prefixes and respects all 
   assert.deepEqual(await search(2, 'private', null, 'joined'), [post.id]);
   await assert.rejects(() => as(null, "select public.search_post_ids('private')", [], 'anon'), denied);
 });
+
+test('ranking uses distinct visible participants and retains the original reaction time', async () => {
+  const feed = (n, order, target = 'culture-exchange') =>
+    rpc(n, "select public.feed_post_ids($1,'recent',$2) as value", [target, order]);
+  const [old] = await as(2, "insert into public.posts(room_id,body) values('culture-exchange','Archived topic') returning id");
+  const [recent] = await as(9, "insert into public.posts(room_id,body) values('culture-exchange','Current topic') returning id");
+  await db.query("update public.posts set created_at=now()-interval '30 days' where id=$1", [old.id]);
+  for (const n of [3, 5]) {
+    const [reply] = await as(n, "insert into public.replies(post_id,body) values($1,'Archived discussion') returning id", [old.id]);
+    await db.query("update public.replies set created_at=now()-interval '20 days' where id=$1", [reply.id]);
+  }
+  for (let i = 0; i < 4; i++) await as(2, "insert into public.replies(post_id,body) values($1,'Current discussion')", [recent.id]);
+  const [reaction] = await as(2, 'insert into public.reactions(post_id) values($1) returning first_reacted_at', [recent.id]);
+  await as(2, 'delete from public.reactions where post_id=$1 and author_id=$2', [recent.id, id(2)]);
+  const [reactedAgain] = await as(2, 'insert into public.reactions(post_id) values($1) returning first_reacted_at', [recent.id]);
+  assert.deepEqual(reactedAgain, reaction);
+  assert.deepEqual(await feed(9, 'latest'), [recent.id, old.id]);
+  assert.deepEqual(await feed(9, 'popular'), [old.id, recent.id]);
+  assert.deepEqual(await feed(9, 'trending'), [recent.id]);
+  assert.deepEqual(await feed(9, 'latest', room), []);
+});
