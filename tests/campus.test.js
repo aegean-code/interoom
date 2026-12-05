@@ -253,8 +253,8 @@ test('image staging and publishing are isolated from unauthorized users and dele
   await assert.rejects(() => as(2, 'select public.post_image_reserve($1)', [id(2)]), denied);
   await assert.rejects(() => as(2, 'select public.post_image_sweep()'), denied);
   await assert.rejects(() => publish(9, nonce, room, []), denied);
-  await assert.rejects(() => publish(9, nonce, 'general', [image]), { code: '22023' });
-  await assert.rejects(() => publish(2, nonce, room, [image, image]), { code: '22023' });
+  await assert.rejects(() => publish(9, nonce, 'general', [image]), { code: 'P0002' });
+  await assert.rejects(() => publish(2, nonce, room, [image, image]), { code: 'P0002' });
   await assert.rejects(() => publish(2, nonce, room, Array(5).fill(image)), { code: '22023' });
   assert.deepEqual(await as(2, 'select id from public.post_images where id=$1', [image]), []);
   const item = await publish(2, nonce, room, [image]);
@@ -275,5 +275,5 @@ test('image staging and publishing are isolated from unauthorized users and dele
   const { rows: [{ value: cleanup }] } = await db.query('select public.post_image_sweep() as value');
   assert.ok(cleanup.includes(disposable));
   assert.ok(!cleanup.includes(image));
-  await assert.rejects(() => publish(2, id(101), room, [disposable]), { code: '22023' });
+  await assert.rejects(() => publish(2, id(101), room, [disposable]), { code: 'P0002' });
 });

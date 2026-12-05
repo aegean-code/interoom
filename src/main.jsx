@@ -54,7 +54,7 @@ function OrbitalGlobe() {
   </div>;
 }
 
-function Modal({ title, close, children }) {
+function Modal({ title, close, children, busy = false }) {
   const dialog = useRef(null);
   useEffect(() => {
     const element = dialog.current;
@@ -63,10 +63,10 @@ function Modal({ title, close, children }) {
   }, []);
 
   return (
-    <dialog ref={dialog} aria-labelledby="dialog-title" onCancel={event => { event.preventDefault(); close(); }}>
+    <dialog ref={dialog} aria-labelledby="dialog-title" onCancel={event => { event.preventDefault(); if (!busy) close(); }}>
       <div className="dialog-title">
         <h2 id="dialog-title">{title}</h2>
-        <button className="icon-button" aria-label="Close" onClick={close}><X size={20} /></button>
+        <button className="icon-button" aria-label="Close" disabled={busy} onClick={close}><X size={20} /></button>
       </div>
       {children}
     </dialog>
@@ -214,36 +214,62 @@ function AuthForm({ userId, profile, registration, metadata, recovery, initialMo
 
 function Compose({ selectedRoom, campus, close, onPosted }) {
   const [roomId, setRoomId] = useState(selectedRoom || 'general');
+  const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   const [images, setImages] = useState([]);
   const [preparing, setPreparing] = useState(false);
+  const [status, setStatus] = useState('');
   const uploaded = useRef(new Map());
   const requestId = useRef(null);
   const { run, pending, error } = useAction();
 
-  return (
-    <form className="dialog-form" onSubmit={event => {
-      event.preventDefault();
-      if (body.trim() && !preparing) run(async () => {
-        requestId.current ??= crypto.randomUUID();
-        for (const image of images) {
-          if (!uploaded.current.has(image)) uploaded.current.set(image, await uploadPostImage(image));
+  function submit(event) {
+    event.preventDefault();
+    if (!body.trim() || preparing) return;
+    run(async () => {
+      requestId.current ??= crypto.randomUUID();
+      try {
+        for (const [index, image] of images.entries()) {
+          if (uploaded.current.has(image)) continue;
+          setStatus(`Uploading image ${index + 1} of ${images.length}…`);
+          uploaded.current.set(image, await uploadPostImage(image));
         }
-        const post = await publishPost({ requestId: requestId.current, roomId, title: null,
+        setStatus('Publishing…');
+        const post = await publishPost({ requestId: requestId.current, roomId, title: title.trim(),
           body: body.trim(), images: images.map(image => uploaded.current.get(image)) });
         close();
-        onPosted(post.room_id);
-      }, cause => cause.photoMessage || 'Couldn’t publish your post. Try again.');
-    }}>
-      {campus ? <p>{campus.name}</p> : <label>Room<select value={roomId} onChange={event => setRoomId(event.target.value)}>
+        onPosted(post);
+      } finally { setStatus(''); }
+    }, cause => {
+      if (cause.photoMessage) return cause.photoMessage;
+      if (cause.code === 'P0002') {
+        uploaded.current.clear();
+        return 'An image upload expired. Try publishing again to refresh it.';
+      }
+      if (cause.code === '42501') return 'You no longer have permission to publish in this room.';
+      return 'Couldn’t publish your post. Your draft is still here. Try again.';
+    });
+  }
+
+  return <Modal title="New post" close={close} busy={pending}>
+    <form className="dialog-form post-compose" onSubmit={submit} aria-busy={pending || preparing}>
+      {campus ? <p>Posting in <strong>{campus.name}</strong></p> : <label>Post to<select value={roomId} disabled={pending} onChange={event => setRoomId(event.target.value)}>
         {rooms.map(room => <option key={room.id} value={room.id}>{room.name}</option>)}
       </select></label>}
-      <label>Post<textarea required rows={6} maxLength={2000} value={body} onChange={event => setBody(event.target.value)} /></label>
+      <label>Title (optional)
+        <input autoFocus maxLength={120} value={title} disabled={pending} onChange={event => setTitle(event.target.value)} />
+        <small>{title.length} / 120</small>
+      </label>
+      <label>Post
+        <textarea required rows={5} maxLength={2000} value={body} disabled={pending} onChange={event => setBody(event.target.value)} />
+        <small>{body.length} / 2,000</small>
+      </label>
       <PostImagePicker images={images} onChange={setImages} pending={pending} preparing={preparing} setPreparing={setPreparing} />
       {error && <p className="error" role="alert">{error}</p>}
-      <button className="primary" disabled={pending || preparing || !body.trim()}>Publish post</button>
+      <button className="primary" disabled={pending || preparing || !body.trim()}>{status || 'Publish post'}</button>
+      {status && <span className="sr-only" role="status">{status}</span>}
     </form>
-  );
+  </Modal>;
 }
 
 function EntryControls({ entry, table, userId, profile, onDelete, onReport }) {
@@ -390,7 +416,7 @@ function Post({ post, refresh, onRoom, campus, initiallyExpanded = false, canSav
   const { run, pending, error } = useAction();
 
   return (
-    <article className="post">
+    <article className="post" id={`post-${post.id}`}>
       <div className="entry-head">
         <Author entry={post} />
         {campus ? (post.campus_pinned_at && <span className="campus-pinned-label"><Pin size={14} aria-hidden="true" /> Announcement</span>)
@@ -841,7 +867,7 @@ function App() {
                 eligible={canMessage} signIn={requireProfile} editProfile={requireProfile} onOpen={openCampus} onBack={() => openCampus(null)}
                 userId={userId} admin={admin} notice={notice} renderDiscussion={(campus, feedVersion) => <section aria-label="Campus discussions">
                   <div className="campus-discussion-header"><h2>Discussions</h2><button className="primary" onClick={() => setModal({ campus })}><Plus size={17} /> New post</button></div>
-                  <Feed key={`${campus.room_id}:${revision}:${feedVersion}`} campus={campus} roomId={campus.room_id} member canSave onRoom={navigate} {...actions} />
+                  <Feed key={`${campus.room_id}:${revision}:${feedVersion}:${postId}`} campus={campus} roomId={campus.room_id} postId={postId} member canSave onRoom={navigate} {...actions} />
                 </section>} />
             ) : view === 'welcome' ? canMessage ? (
               <GettingStarted key={userId} userId={userId} profile={profile} institutionId={registration?.institution?.id}
@@ -914,12 +940,11 @@ function App() {
           userId={userId} profile={profile} registration={registration} onSaved={handleProfileSaved} onSignOut={signOut}
           onWelcome={() => { setModal(null); navigate(null, 'welcome'); }} />
       </Modal>}
-      {(modal === 'compose' || modal?.campus) && <Modal title="New post" close={() => setModal(null)}>
-        <Compose selectedRoom={modal?.campus?.room_id ?? roomId} campus={modal?.campus} close={() => setModal(null)} onPosted={nextRoom => {
-          if (!modal?.campus) navigate(roomId ? nextRoom : null);
+      {(modal === 'compose' || modal?.campus) && <Compose selectedRoom={modal?.campus?.room_id ?? roomId}
+        campus={modal?.campus} close={() => setModal(null)} onPosted={post => {
+          navigate(post.room_id, 'posts', null, post.id);
           setRevision(value => value + 1);
-        }} />
-      </Modal>}
+        }} />}
       {modal?.kind && <Modal title={modal.kind === 'user' ? 'Report member' : `Report ${modal.kind}`} close={() => setModal(null)}>
         <ReportForm report={modal} onSent={() => { setModal(null); setNotice('Report sent.'); }} />
       </Modal>}

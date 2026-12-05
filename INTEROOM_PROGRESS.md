@@ -293,3 +293,11 @@ Post creation accepts up to four JPEG, PNG, or WebP images, with previews and re
 Files include `api/post-images.js`, `server/post-image.js`, `src/post-images.jsx`, the Posts integration and styles, `vercel.json`, and the focused attachment and Campus tests. Migration `20261205180330_post_images.sql` adds protected image metadata, transactional publication with a retry ID, and an orphan cleanup queue. The daily cleanup uses the Storage API and retains files tied to post moderation cases. Moderation evidence stays in the private bucket.
 
 The nine focused database checks, two image codec tests, production build and diff check passed. The batch is committed locally. Production rollout requires the database changes, a server-only `SUPABASE_SECRET_KEY` or `SUPABASE_SERVICE_ROLE_KEY`, and a Vercel `CRON_SECRET`. The real hosted image transport and cleanup remain unverified. Next is post creation polish.
+
+## Posts update — composition and exact links
+
+The existing composer now has an optional 120-character title, a 2,000-character body, and a clearly labeled room or Campus destination. It reports image preparation, upload, and publishing progress. A failed request retains the draft and previews. Successful staged uploads are reused when retrying, and the same request ID prevents duplicate publication after a lost response. An expired attachment can be uploaded again.
+
+Publishing opens the exact saved discussion. Public links retain their existing route, and Campus links include the institution and continue through the existing membership gate. Files include `src/main.jsx`, `src/routing.js`, `src/style.css`, and the focused routing and Campus tests. The image migration supplies the existing retry mechanism and a dedicated expired-upload error.
+
+The focused routing and Campus suites and production build passed. The batch is committed locally and awaits rollout. Next is the small visual pass and desktop/mobile verification.

@@ -133,7 +133,7 @@ begin
       and i.ready_at is not null and not i.cleanup_started;
   get diagnostics claimed = row_count;
   if claimed <> cardinality(image_ids) then
-    raise exception 'One or more images are unavailable.' using errcode = '22023';
+    raise exception 'One or more images are unavailable.' using errcode = 'P0002';
   end if;
   insert into interoom_private.post_publish_requests values(actor, request_id, new_post, target_room);
   return jsonb_build_object('id', new_post, 'room_id', target_room);
