@@ -23,12 +23,11 @@ test('post images reject SVG, invalid frames and oversized input regardless of d
   await assert.rejects(() => sanitizePostImage(Buffer.alloc(imageInputLimit + 1)));
 });
 
-test('image endpoint authorizes each request before using the Storage service credential', async t => {
-  const { default: handler } = await import('../api/post-images.js');
-  const id = '87000000-0000-4000-8000-000000000091';
+const residentImageId = '87000000-0000-4000-8000-000000000091';
+function isolatedImageEnvironment(t) {
   const env = {
     VITE_SUPABASE_URL: 'https://test.example', VITE_SUPABASE_PUBLISHABLE_KEY: 'test-publishable',
-    SUPABASE_SECRET_KEY: 'test-server-secret',
+    SUPABASE_SECRET_KEY: 'test-server-secret', CRON_SECRET: 'test-cleanup-secret',
   };
   const old = Object.fromEntries(Object.keys(env).map(key => [key, process.env[key]]));
   Object.assign(process.env, env);
@@ -36,7 +35,12 @@ test('image endpoint authorizes each request before using the Storage service cr
     if (value === undefined) delete process.env[key];
     else process.env[key] = value;
   }));
+}
 
+test('image endpoint authorizes each request before using the Storage service credential', async t => {
+  const { default: handler } = await import('../api/post-images.js');
+  const id = residentImageId;
+  isolatedImageEnvironment(t);
   const calls = [];
   t.mock.method(globalThis, 'fetch', async (input, init) => {
     const url = new URL(input instanceof Request ? input.url : input);
@@ -58,4 +62,66 @@ test('image endpoint authorizes each request before using the Storage service cr
   assert.equal(allowed.headers.get('Cache-Control'), 'private, no-store');
   assert.equal(calls[1].authorization, 'Bearer allowed-viewer');
   assert.equal(calls[2].authorization, 'Bearer test-server-secret');
+});
+
+test('the upload handler validates the actual bytes before marking the stored image ready', async t => {
+  const { default: handler } = await import('../api/post-images.js');
+  isolatedImageEnvironment(t);
+  const calls = [];
+  t.mock.method(globalThis, 'fetch', async (input, init) => {
+    const url = new URL(input instanceof Request ? input.url : input);
+    const endpoint = url.pathname.split('/').at(-1);
+    const headers = new Headers(init.headers);
+    calls.push(endpoint);
+    if (endpoint === 'user') return Response.json({ id: residentImageId, aud: 'authenticated' });
+    if (endpoint === 'post_image_eligible') {
+      assert.equal(headers.get('Authorization'), 'Bearer viewer-token');
+      return Response.json(true);
+    }
+    if (endpoint === 'post_image_reserve') return Response.json(residentImageId);
+    if (endpoint === residentImageId + '.jpg') {
+      assert.equal(headers.get('Content-Type'), 'image/jpeg');
+      const media = await sharp(init.body).metadata();
+      assert.equal(media.format, 'jpeg');
+      assert.equal(media.exif, undefined);
+      return Response.json({ Key: 'post-images/' + endpoint });
+    }
+    assert.equal(endpoint, 'post_images');
+    assert.equal(init.method, 'PATCH');
+    return new Response(null, { status: 204 });
+  });
+  const post = body => handler.fetch(new Request('https://interoom.example/api/post-images', {
+    method: 'POST', headers: { Authorization: 'Bearer viewer-token', 'Content-Type': 'image/png' }, body,
+  }));
+  assert.equal((await post('<svg/>')).status, 422);
+  assert.ok(!calls.includes(residentImageId + '.jpg'));
+  calls.length = 0;
+  const png = await sharp({ create: { width: 24, height: 24, channels: 3, background: '#fff' } }).png().withMetadata().toBuffer();
+  const response = await post(png);
+  assert.equal(response.status, 201);
+  assert.deepEqual(await response.json(), { id: residentImageId });
+  assert.deepEqual(calls.slice(-3), ['post_image_reserve', residentImageId + '.jpg', 'post_images']);
+});
+
+test('the cleanup route requires its own secret and removes blob contents before clearing metadata', async t => {
+  const { default: cleanup } = await import('../api/post-image-cleanup.js');
+  isolatedImageEnvironment(t);
+  const calls = [];
+  t.mock.method(globalThis, 'fetch', async (input, init) => {
+    const url = new URL(input instanceof Request ? input.url : input);
+    calls.push(url.pathname);
+    if (url.pathname.endsWith('post_image_sweep')) return Response.json([residentImageId]);
+    if (url.pathname.startsWith('/storage/v1/object/')) {
+      assert.deepEqual(JSON.parse(init.body).prefixes, [residentImageId + '.jpg']);
+      return Response.json([]);
+    }
+    return new Response(null, { status: 204 });
+  });
+  const run = token => cleanup.fetch(new Request('https://interoom.example/api/post-image-cleanup', { headers: { Authorization: `Bearer ${token}` } }));
+  assert.equal((await run('viewer-token')).status, 401);
+  assert.deepEqual(calls, []);
+  const response = await run('test-cleanup-secret');
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { removed: 1 });
+  assert.deepEqual(calls, ['/rest/v1/rpc/post_image_sweep','/storage/v1/object/post-images','/rest/v1/post_images']);
 });

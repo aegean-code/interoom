@@ -20,7 +20,7 @@
   ],
   "crons": [
     {
-      "path": "/api/post-images?cleanup=1",
+      "path": "/api/post-image-cleanup",
       "schedule": "25 3 * * *"
     }
   ]

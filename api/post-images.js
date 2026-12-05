@@ -65,18 +65,6 @@ async function readImage(request) {
   const connection = clients(request);
   if (!connection) return failed('Post images are temporarily unavailable.', 503);
   const { viewer, service, token } = connection;
-  if (new URL(request.url).searchParams.has('cleanup')) {
-    if (!process.env.CRON_SECRET || token !== process.env.CRON_SECRET) return failed('Unauthorized.', 401);
-    const { data: ids, error } = await service.rpc('post_image_sweep');
-    if (error) return unavailable('claim cleanup batch', error);
-    if (!ids.length) return json({ removed: 0 });
-    const removed = await service.storage.from(bucket).remove(ids.map(storagePath));
-    if (removed.error) return unavailable('remove expired objects', removed.error);
-    const cleared = await service.from('post_images').delete().in('id', ids);
-    if (cleared.error) return unavailable('clear expired metadata', cleared.error);
-    return json({ removed: ids.length });
-  }
-
   if (!token) return failed('Sign in to view images.', 401);
   const id = new URL(request.url).searchParams.get('id') ?? '';
   if (!/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(id)) return failed('Image unavailable.', 404);
@@ -86,6 +74,29 @@ async function readImage(request) {
   const image = await service.storage.from(bucket).download(storagePath(visible.data.id));
   if (image.error) return unavailable('read attachment', image.error);
   return new Response(image.data, { headers: { ...noCache, 'Content-Type': 'image/jpeg' } });
+}
+
+
+export async function runImageCleanup(request) {
+  const secret = process.env.CRON_SECRET;
+  if (request.method !== 'GET') return new Response(null, { status: 405, headers: { ...noCache, Allow: 'GET' } });
+  if (!secret || request.headers.get('authorization') !== `Bearer ${secret}`) return failed('Unauthorized.', 401);
+  const connection = clients(request);
+  if (!connection) return failed('Post images are temporarily unavailable.', 503);
+  const { service } = connection;
+  let count = 0;
+  for (let batch = 0; batch < 5; batch++) {
+    const { data: ids, error } = await service.rpc('post_image_sweep');
+    if (error) return unavailable('claim cleanup batch', error);
+    if (!ids.length) break;
+    const removed = await service.storage.from(bucket).remove(ids.map(storagePath));
+    if (removed.error) return unavailable('remove expired objects', removed.error);
+    const cleared = await service.from('post_images').delete().in('id', ids);
+    if (cleared.error) return unavailable('clear expired metadata', cleared.error);
+    count += ids.length;
+    if (ids.length < 100) break;
+  }
+  return json({ removed: count });
 }
 
 

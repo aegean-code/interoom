@@ -341,3 +341,23 @@ Files include `src/institution-directory.jsx`, the existing Campus and Globe rou
 The existing profile shows earned badges and groups interests, spoken languages, and subjects on member cards. Profile privacy includes a control that keeps optional profile values saved privately while removing them from member cards, search, and recommendation matching. Existing discovery, friend-request, shared-room and Globe settings are preserved. Existing members retain their current optional-detail visibility. Optional banners were deferred.
 
 Files include `src/members.jsx`, `src/members-api.js`, `src/members.css`, and the member regression tests. Migration `20261205185756_optional_profile_visibility.sql` updates the current owner write path and masks private fields before directory matching. All 16 focused member checks, the build, and diff checks passed. Production is unchanged.
+
+## Coordinated release — validation and deployment status
+
+The combined branch includes the latest main at `a2864aa` and the seven original Posts 2.0 commits. All 19 automated test files and the Vite build passed. Tests exercised the real Vercel image handler against isolated Supabase responses for eligibility, byte validation, storage readiness, private downloads, and secret-gated cleanup. Chromium checked Posts 2.0 at 1280px, 390px and 320px, and institution creation, editing and verification, CSV results, badge administration, Globe discovery and saved profile privacy at 1280px and 390px. The browser used isolated fixtures. No production users, schools, uploads, posts, or engagement were created.
+
+The release uses its own daily Vercel cleanup route, `/api/post-image-cleanup`, which processes bounded batches. Vercel has a new production-only sensitive `CRON_SECRET`. Existing Supabase migration history was checked read-only. Hosted names show the December 5 privacy migrations are already applied under their hosted timestamps.
+
+Pending additive migrations, in repository order:
+
+1. `20261205180046_post_search.sql`
+2. `20261205180325_ranked_post_feeds.sql`
+3. `20261205180328_threaded_replies.sql`
+4. `20261205180330_post_images.sql`
+5. `20261205181454_post_feed_delivery.sql`
+6. `20261205184645_manage_institutions.sql`
+7. `20261205184648_member_badges.sql`
+8. `20261205184650_institution_discovery.sql`
+9. `20261205185756_optional_profile_visibility.sql`
+
+Production deployment and these nine migrations are pending. Vercel needs the matching Supabase project's sensitive, server-only `SUPABASE_SECRET_KEY` (or the legacy `SUPABASE_SERVICE_ROLE_KEY`). The connected Supabase API exposes publishable keys only. Configure the matching variables for an isolated hosted preview if one is available, verify the image flows there, and apply only the new migrations in order before the combined merge. The production site and database schema remain unchanged.
