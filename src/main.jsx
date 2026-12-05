@@ -24,6 +24,7 @@ import { MembersPage } from './members';
 import { Avatar, AvatarEditor, AvatarProvider } from './avatar';
 import { AdminPanel, StudentBadge, StudentVerification } from './trust';
 import { RegistrationFields, registrationFields, validateRegistration } from './registration';
+import { HelpLinks, HelpPage, isHelpView } from './safety';
 import './style.css';
 
 const GlobePage = lazy(() => import('./student-globe'));
@@ -167,6 +168,7 @@ function AuthForm({ userId, profile, registration, metadata, recovery, initialMo
     </button>
     {linkError && <p className="error" role="alert">{linkError}</p>}
     {error && <p className="error" role="alert">{error}</p>}
+    <HelpLinks registration />
     <p className="auth-choice-footer">{mode === 'signup' ? 'Already part of Interoom?' : 'New to Interoom?'}{' '}
       <button type="button" className="text-button" disabled={pending} onClick={() => { changeMode(mode === 'signup' ? 'login' : 'signup'); setEmailSelected(true); }}>{mode === 'signup' ? 'Sign in' : 'Create an account'}</button>
     </p>
@@ -195,6 +197,7 @@ function AuthForm({ userId, profile, registration, metadata, recovery, initialMo
       <AmbassadorBadge appointment={profile?.ambassadors} /><StudentBadge verification={profile?.student_verifications} />
     </>}
     {error && <p className="error" role="alert">{error}</p>}
+    {!recovery && (mode === 'signup' || needsOnboarding) && <HelpLinks registration />}
     {sendsEmail && cooldown > 0 && <p>Another email request will be available in {cooldown}s. Delivery may take longer if the service is busy.</p>}
     <div className="dialog-actions"><button className="primary" disabled={pending || (sendsEmail && cooldown > 0)}>{pending ? 'Please wait…' : recovery ? 'Save new password' : userId ? (needsOnboarding ? 'Finish registration' : 'Save profile') : mode === 'signup' ? 'Create account' : mode === 'reset' ? 'Send reset link' : mode === 'verify' ? 'Resend verification email' : 'Sign in'}</button>
     {profile && registration?.required && registration.complete && !recovery && <button type="button" className="text-button" disabled={pending} onClick={onWelcome}>Getting started</button>}
@@ -469,6 +472,7 @@ function ReportForm({ report, onSent }) {
         onSent();
       });
     }}>
+      <p>Describe the concern. Leave out identity documents and unrelated personal information.</p>
       <label>What happened?<textarea required maxLength={500} rows={4} value={reason} onChange={event => setReason(event.target.value)} /></label>
       {error && <p className="error" role="alert">{error}</p>}
       <button className="primary" disabled={pending || !reason.trim()}>Send report</button>
@@ -491,6 +495,8 @@ function App() {
   const [authNotice, setAuthNotice] = useState('');
   const [query, setQuery] = useState('');
   const [mobile, setMobile] = useState(false);
+  const mobileMenu = useRef(null);
+  const closeMenu = useRef(null);
   const [modal, setModal] = useState(null);
   const [notice, setNotice] = useState('');
   const [revision, setRevision] = useState(0);
@@ -503,7 +509,8 @@ function App() {
   const member = Boolean(userId && registration?.complete);
   const needsOnboarding = registration?.required && !registration.complete;
   const room = roomById[roomId];
-  const specialView = ['ambassadors', 'admin', 'messages', 'members', 'verification', 'globe', 'campus', 'welcome'].includes(view);
+  const helpView = isHelpView(view);
+  const specialView = helpView || ['ambassadors', 'admin', 'messages', 'members', 'verification', 'globe', 'campus', 'welcome'].includes(view);
   const activityUserId = sessionUser?.email_confirmed_at && !sessionUser.is_anonymous ? userId : null;
   const canMessage = Boolean(member && sessionUser?.email_confirmed_at && profile);
   const filter = canMessage && !roomId && !postId && feedPreference?.userId === userId ? feedPreference.filter : 'recent';
@@ -586,7 +593,7 @@ function App() {
         if (!status) throw new Error('Registration status is unavailable');
         setRegistrationState({ userId, status });
         setProfile(next);
-        if (!next || !status.complete) setModal('auth');
+        if ((!next || !status.complete) && !isHelpView(currentRoute(window.location).view)) setModal('auth');
       })
         .catch(() => { if (active) setProfileError(true); })
         .finally(() => { if (active) setProfileLoading(false); });
@@ -650,6 +657,23 @@ function App() {
 
   useEffect(() => { setFeedPreference(null); }, [userId]);
 
+  useEffect(() => {
+    if (!mobile) return;
+    const narrow = window.matchMedia('(max-width: 900px)');
+    closeMenu.current?.focus();
+    const dismiss = event => {
+      if (event.key === 'Escape') setMobile(false);
+    };
+    const resize = event => { if (!event.matches) setMobile(false); };
+    window.addEventListener('keydown', dismiss);
+    narrow.addEventListener('change', resize);
+    return () => {
+      window.removeEventListener('keydown', dismiss);
+      narrow.removeEventListener('change', resize);
+      mobileMenu.current?.focus();
+    };
+  }, [mobile]);
+
   function requireProfile() {
     if (profileError) {
       setProfileRetry(value => value + 1);
@@ -671,9 +695,10 @@ function App() {
 
   return (
     <AvatarProvider key={userId || 'guest'}><div className="app">
-      <a className="skip-link" href={specialView ? '#main-content' : '#conversations'}>{specialView ? 'Skip to main content' : 'Skip to conversations'}</a>
-      {mobile && <button className="mobile-backdrop" aria-label="Close navigation" onClick={() => setMobile(false)} />}
-      <aside className={`sidebar ${mobile ? 'sidebar-open' : ''}`} aria-label="Community navigation">
+      <a className="skip-link" href="#main-content" tabIndex={mobile ? -1 : undefined}>Skip to main content</a>
+      {mobile && <div className="mobile-backdrop" aria-hidden="true" onClick={() => setMobile(false)} />}
+      <aside id="community-navigation" className={`sidebar ${mobile ? 'sidebar-open' : ''}`} aria-label="Community navigation">
+        {mobile && <button type="button" className="icon-button mobile-close" ref={closeMenu} aria-label="Close navigation" onClick={() => setMobile(false)}><X size={21} /></button>}
         <button className="brand" onClick={() => navigate(null)}><span className="brand-icon"><MessageCircle size={21} /></span>interoom</button>
         <p className="sidebar-caption">A community for international students.</p>
         <nav>
@@ -695,9 +720,9 @@ function App() {
         <div className="sidebar-bottom"><button className="sidebar-chat" onClick={() => navigate('general', 'chat')}><MessageCircle size={18} /> General chat <ArrowUpRight size={15} /></button><p className="sidebar-note">Different schools. A shared room.</p></div>
       </aside>
 
-      <div className="main">
+      <div className="main" inert={mobile}>
         <header className="topbar">
-          <button className="icon-button mobile-menu" aria-label="Open navigation" aria-expanded={mobile} onClick={() => setMobile(!mobile)}><Menu size={23} /></button>
+          <button className="icon-button mobile-menu" ref={mobileMenu} aria-label="Open navigation" aria-expanded={mobile} aria-controls="community-navigation" onClick={() => setMobile(!mobile)}><Menu size={23} /></button>
           <span className="topbar-label">The student community</span>
           {!specialView && <label className="search">
             <Search size={17} />
@@ -713,7 +738,8 @@ function App() {
         </header>
 
         <main id="main-content" className="content" tabIndex={-1}>
-          {userId && !member ? <section className="signin-state">
+          {notice && view === 'members' && <p className="demo-note" role="status">{notice}</p>}
+          {helpView ? <HelpPage view={view} /> : userId && !member ? <section className="signin-state">
             {profileError ? <><h2>Couldn’t load your profile</h2><button className="text-button" onClick={requireProfile}>Try again</button></>
               : needsOnboarding ? <><h2>Finish registration</h2><p>Choose your school or university and country to join the community.</p><button className="primary" onClick={requireProfile}>Finish registration</button></>
               : <p role="status">Loading your profile…</p>}
@@ -739,7 +765,7 @@ function App() {
             : view === 'members' ? (
               <MembersPage key={userId || 'guest'} userId={userId} eligible={canMessage} signIn={requireProfile}
                 countryCode={countryCode} startEditing={editProfile} editDetails={editDetails}
-                startRecommended={showRecommendations} clearRecommendations={() => clearRouteParams(['show'])}
+                onReport={setModal} startRecommended={showRecommendations} clearRecommendations={() => clearRouteParams(['show'])}
                 campus={registration?.institution} profileLocationKey={JSON.stringify([profile?.country, profile?.school, registration?.institution])}
                 clearCountry={() => clearRouteParams(['country', 'city', 'school'])} clearProfileEdit={() => clearRouteParams(['edit'])}
                 openConversation={id => navigate(null, 'messages', id)} />
@@ -781,9 +807,8 @@ function App() {
 
             <aside className="room-guide" id="room-directory" tabIndex={-1} aria-label="Room directory">
               <h2>Find your room</h2>
-              {rooms.map((item, index) => (
+              {rooms.map(item => (
                 <button key={item.id} onClick={() => navigate(item.id)}>
-                  <span className="room-number" aria-hidden="true">0{index + 1}</span>
                   <span><strong>{item.name}</strong><small>{item.description}</small></span>
                   <ArrowRight size={16} className="room-arrow" />
                 </button>
@@ -793,6 +818,7 @@ function App() {
           </div>
           </>}
         </main>
+        <footer className="site-footer"><HelpLinks /></footer>
       </div>
 
       {modal === 'auth' && (!userId || registration || recovery) && <Modal title={recovery ? 'Choose a new password' : needsOnboarding ? 'Finish registration' : profile ? 'Your profile' : supabase && !userId ? 'Sign in to Interoom' : 'Choose a display name'} close={() => { setModal(null); setAuthNotice(''); }}>
@@ -806,7 +832,7 @@ function App() {
           setRevision(value => value + 1);
         }} />
       </Modal>}
-      {modal?.kind && <Modal title={`Report ${modal.kind}`} close={() => setModal(null)}>
+      {modal?.kind && <Modal title={modal.kind === 'user' ? 'Report member' : `Report ${modal.kind}`} close={() => setModal(null)}>
         <ReportForm report={modal} onSent={() => { setModal(null); setNotice('Report sent.'); }} />
       </Modal>}
     </div></AvatarProvider>

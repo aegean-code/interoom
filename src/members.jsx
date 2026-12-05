@@ -44,7 +44,7 @@ function ProfileDetails({ userId, initial, save, cancel, editBasic }) {
 export function MembersPage({
   userId, eligible, signIn, openConversation, countryCode = null, cityId = null, schoolName = null, clearCountry,
   startEditing = false, editDetails = false, startRecommended = false, clearRecommendations, clearProfileEdit,
-  campus = null, profileLocationKey, editBasic = signIn, api = membersApi, messageApi = messagingApi,
+  campus = null, profileLocationKey, editBasic = signIn, onReport, api = membersApi, messageApi = messagingApi,
 }) {
   const placeKey = JSON.stringify([countryCode, cityId, schoolName, startRecommended]);
   const [directory, setDirectory] = useState({ placeKey, section: startRecommended ? 'recommended' : 'discover', draft: '', query: '', page: 0 });
@@ -168,6 +168,7 @@ export function MembersPage({
         {person.relationship === 'incoming' && <><button className="primary" disabled={pending} onClick={() => act(() => api.act(person.id, 'accept'))}><Check size={15} /> Accept request</button><button className="text-button" disabled={pending} onClick={() => act(() => api.act(person.id, 'decline'))}>Decline</button></>}
         {person.relationship === 'outgoing' && <><span className="member-pending">Request sent</span><button className="text-button" disabled={pending} onClick={() => act(() => api.act(person.id, 'cancel'))}>Cancel request</button></>}
         {person.can_message && <button className="account" disabled={pending} onClick={() => act(async () => openConversation(await messageApi.start(person.id)))}><MessageCircle size={15} /> Message</button>}
+        {onReport && <button className="text-button" type="button" aria-label={`Report ${person.name}`} onClick={() => onReport({ kind: 'user', id: person.id })}>Report member</button>}
         {person.relationship === 'friends' && <button className="text-button member-remove" disabled={pending} onClick={() => act(() => api.act(person.id, 'remove'))}>Remove friend</button>}
       </div>
     </article>)}</div>
