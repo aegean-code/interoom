@@ -1,15 +1,16 @@
-import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useId, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
   ArrowLeft, ArrowRight, ArrowUpRight, Bookmark, Compass, Flag, Globe2, GraduationCap, Hash, Heart, ShieldCheck,
   Mail, Menu, MessageCircle, Pause, Pin, Play, Plus, School, Search, Send, Trash2, Users, X,
 } from 'lucide-react';
 import {
-  addEntry, deleteEntry, getAdminStatus, getMessages, getPostBookmarks, getPosts, getProfile,
-  getRegistrationStatus, getReplies, getRoomMemberships, reportEntry, saveOptionalRegistration,
+  addEntry, deleteEntry, editReply, getFeedPage, getAdminStatus, getMessages, getProfile,
+  getRegistrationStatus, getReplies, getRoomMemberships, publishPost, reportEntry, saveOptionalRegistration,
   saveProfile, saveRegistration, searchInstitutions, setPostBookmark, setReaction, setRoomMembership, supabase,
 } from './community';
-import { savedPostsPageSize } from './posts';
+import { postFeedPageSize } from './posts';
+import { PostImagePicker, PostImages, uploadPostImage } from './post-images';
 import { roomById, rooms } from './rooms';
 import { campusIdFromRoom, currentRoute, roomUrl } from './routing';
 import { Status, useAction, useResource } from './async-ui';
@@ -17,6 +18,7 @@ import { CampusPage } from './campus';
 import { campusApi } from './campus-api';
 import { GettingStarted } from './getting-started';
 import { AmbassadorBadge, AmbassadorDirectory } from './ambassadors';
+import { AccountBadges, MemberBadges } from './badges';
 import { authCallbackFailure, authErrorMessage, cleanAuthCallbackUrl, emailRequests, googleSignInAvailable, googleSignInUrl, initialAuthSession, sendAuthEmail } from './auth';
 import { MessagesPage, UnreadBadge, useMessaging } from './messaging';
 import { NotificationBell, useNotifications, useRoomReadMarker } from './notifications';
@@ -30,7 +32,8 @@ import './style.css';
 const GlobePage = lazy(() => import('./student-globe'));
 const timestamp = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 const kinds = { posts: 'post', replies: 'reply', messages: 'message' };
-const feedFilters = [['recent', 'Recent'], ['joined', 'Joined rooms'], ['saved', 'Saved']];
+const feedFilters = [['recent', 'All rooms'], ['joined', 'Joined rooms'], ['saved', 'Saved']];
+const feedOrders = [['latest', 'Latest'], ['trending', 'Trending'], ['popular', 'Popular']];
 
 function OrbitalGlobe() {
   const [paused, setPaused] = useState(false);
@@ -52,8 +55,9 @@ function OrbitalGlobe() {
   </div>;
 }
 
-function Modal({ title, close, children }) {
+function Modal({ title, close, children, busy = false }) {
   const dialog = useRef(null);
+  const headingId = useId();
   useEffect(() => {
     const element = dialog.current;
     element.showModal();
@@ -61,10 +65,10 @@ function Modal({ title, close, children }) {
   }, []);
 
   return (
-    <dialog ref={dialog} aria-labelledby="dialog-title" onCancel={event => { event.preventDefault(); close(); }}>
+    <dialog ref={dialog} aria-labelledby={headingId} onCancel={event => { event.preventDefault(); if (!busy) close(); }}>
       <div className="dialog-title">
-        <h2 id="dialog-title">{title}</h2>
-        <button className="icon-button" aria-label="Close" onClick={close}><X size={20} /></button>
+        <h2 id={headingId}>{title}</h2>
+        <button className="icon-button" aria-label="Close" disabled={busy} onClick={close}><X size={20} /></button>
       </div>
       {children}
     </dialog>
@@ -194,7 +198,9 @@ function AuthForm({ userId, profile, registration, metadata, recovery, initialMo
       </>}
       {userId && !registration?.required && !useInstitution && <button type="button" className="text-button" disabled={pending} onClick={() => setUseInstitution(true)}>Choose a campus from the institution list</button>}
       {userId && !registration?.required && useInstitution && <button type="button" className="text-button" disabled={pending} onClick={() => setUseInstitution(false)}>Use optional profile fields</button>}
-      <AmbassadorBadge appointment={profile?.ambassadors} /><StudentBadge verification={profile?.student_verifications} />
+      {userId && profile && registration?.complete && <AccountBadges userId={userId}>
+        <AmbassadorBadge appointment={profile.ambassadors} /><StudentBadge verification={profile.student_verifications} />
+      </AccountBadges>}
     </>}
     {error && <p className="error" role="alert">{error}</p>}
     {!recovery && (mode === 'signup' || needsOnboarding) && <HelpLinks registration />}
@@ -210,28 +216,64 @@ function AuthForm({ userId, profile, registration, metadata, recovery, initialMo
   </form>;
 }
 
-function Compose({ selectedRoom, campus, profile, close, onPosted }) {
+function Compose({ selectedRoom, campus, close, onPosted }) {
   const [roomId, setRoomId] = useState(selectedRoom || 'general');
+  const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
+  const [images, setImages] = useState([]);
+  const [preparing, setPreparing] = useState(false);
+  const [status, setStatus] = useState('');
+  const uploaded = useRef(new Map());
+  const requestId = useRef(null);
   const { run, pending, error } = useAction();
 
-  return (
-    <form className="dialog-form" onSubmit={event => {
-      event.preventDefault();
-      if (body.trim()) run(async () => {
-        await addEntry('posts', { room_id: roomId, body: body.trim() }, profile);
+  function submit(event) {
+    event.preventDefault();
+    if (!body.trim() || preparing) return;
+    run(async () => {
+      requestId.current ??= crypto.randomUUID();
+      try {
+        for (const [index, image] of images.entries()) {
+          if (uploaded.current.has(image)) continue;
+          setStatus(`Uploading image ${index + 1} of ${images.length}…`);
+          uploaded.current.set(image, await uploadPostImage(image));
+        }
+        setStatus('Publishing…');
+        const post = await publishPost({ requestId: requestId.current, roomId, title: title.trim(),
+          body: body.trim(), images: images.map(image => uploaded.current.get(image)) });
         close();
-        onPosted(roomId);
-      });
-    }}>
-      {campus ? <p>{campus.name}</p> : <label>Room<select value={roomId} onChange={event => setRoomId(event.target.value)}>
+        onPosted(post);
+      } finally { setStatus(''); }
+    }, cause => {
+      if (cause.photoMessage) return cause.photoMessage;
+      if (cause.code === 'P0002') {
+        uploaded.current.clear();
+        return 'An image upload expired. Try publishing again to refresh it.';
+      }
+      if (cause.code === '42501') return 'You no longer have permission to publish in this room.';
+      return 'Couldn’t publish your post. Your draft is still here. Try again.';
+    });
+  }
+
+  return <Modal title="New post" close={close} busy={pending}>
+    <form className="dialog-form post-compose" onSubmit={submit} aria-busy={pending || preparing}>
+      {campus ? <p>Posting in <strong>{campus.name}</strong></p> : <label>Post to<select value={roomId} disabled={pending} onChange={event => setRoomId(event.target.value)}>
         {rooms.map(room => <option key={room.id} value={room.id}>{room.name}</option>)}
       </select></label>}
-      <label>Post<textarea required rows={6} maxLength={2000} value={body} onChange={event => setBody(event.target.value)} /></label>
+      <label>Title (optional)
+        <input autoFocus maxLength={120} value={title} disabled={pending} onChange={event => setTitle(event.target.value)} />
+        <small>{title.length} / 120</small>
+      </label>
+      <label>Post
+        <textarea required rows={5} maxLength={2000} value={body} disabled={pending} onChange={event => setBody(event.target.value)} />
+        <small>{body.length} / 2,000</small>
+      </label>
+      <PostImagePicker images={images} onChange={setImages} pending={pending} preparing={preparing} setPreparing={setPreparing} />
       {error && <p className="error" role="alert">{error}</p>}
-      <button className="primary" disabled={pending || !body.trim()}>Publish post</button>
+      <button className="primary" disabled={pending || preparing || !body.trim()}>{status || 'Publish post'}</button>
+      {status && <span className="sr-only" role="status">{status}</span>}
     </form>
-  );
+  </Modal>;
 }
 
 function EntryControls({ entry, table, userId, profile, onDelete, onReport }) {
@@ -271,15 +313,19 @@ function Author({ entry }) {
       <div>
         <strong>{entry.profile?.name || 'Member'}</strong>
         <AmbassadorBadge appointment={entry.profile?.ambassadors} /><StudentBadge verification={entry.profile?.student_verifications} />
+        <MemberBadges badges={entry.badges} achievementsOnly />
         <small>
-          {[entry.profile?.country, entry.created_at && timestamp.format(new Date(entry.created_at))].filter(Boolean).join(' · ')}
+          {entry.profile?.username && <span>@{entry.profile.username} · </span>}
+          {entry.profile?.country && <span>{entry.profile.country} · </span>}
+          {entry.created_at && <time dateTime={entry.created_at}>{timestamp.format(new Date(entry.created_at))}</time>}
+          {entry.edited_at && <span> · Edited</span>}
         </small>
       </div>
     </div>
   );
 }
 
-function EntryForm({ table, fields, profile, requireProfile, onSent, label }) {
+function EntryForm({ table, fields, profile, requireProfile, onSent, label, focus = false }) {
   const [body, setBody] = useState('');
   const { run, pending, error } = useAction();
 
@@ -295,57 +341,117 @@ function EntryForm({ table, fields, profile, requireProfile, onSent, label }) {
       });
     }}>
       <div className="entry-input">
-        <textarea aria-label={label} placeholder={label} rows={2} maxLength={1000} value={body} onChange={event => setBody(event.target.value)} />
-        <button className="primary" aria-label="Send" disabled={pending || !body.trim()}><Send size={17} /></button>
+        <textarea autoFocus={focus} aria-label={label} placeholder={label} rows={2} maxLength={1000} value={body} onChange={event => setBody(event.target.value)} />
+        <button className="primary" aria-label={table === 'replies' ? 'Send reply' : 'Send'} disabled={pending || !body.trim()}><Send size={17} /></button>
       </div>
       {error && <p className="error" role="alert">{error}</p>}
     </form>
   );
 }
 
-function Replies({ post, refreshPosts, ...actions }) {
-  const load = useCallback(() => getReplies(post.id), [post.id]);
-  const resource = useResource(load);
-  async function refresh() {
-    await Promise.all([resource.refresh(), refreshPosts()]);
-  }
+const replyPageSize = 20;
 
-  return (
-    <section className="replies" aria-label="Replies">
-      <Status resource={resource} />
-      {resource.items?.map(entry => (
-        <article className="short-entry" key={entry.id}>
-          <div className="entry-head"><Author entry={entry} /><EntryControls entry={entry} table="replies" onDelete={refresh} {...actions} /></div>
-          <p>{entry.body}</p>
-        </article>
-      ))}
-      <EntryForm table="replies" fields={{ post_id: post.id }} label="Write a reply" onSent={refresh} {...actions} />
-    </section>
-  );
+function ReplyCard({ entry, postId, newest, refresh, onChanged, ...actions }) {
+  const [expanded, setExpanded] = useState(false);
+  const [replying, setReplying] = useState(false);
+  const [branchRevision, setBranchRevision] = useState(0);
+  const [edit, setEdit] = useState(null);
+  const { run, pending, error } = useAction();
+  const toggle = () => { setExpanded(!expanded); setReplying(false); };
+
+  return <article className="short-entry">
+    <div className="entry-head"><Author entry={entry} /><EntryControls entry={entry} table="replies" onDelete={() => refresh(-1)} {...actions} /></div>
+    {edit === null ? <p>{entry.body}</p> : <form className="entry-form reply-edit" onSubmit={event => {
+      event.preventDefault();
+      if (edit.trim()) run(async () => { await editReply(entry.id, edit.trim()); setEdit(null); await refresh(); }, 'Couldn’t save your edit. Try again.');
+    }}>
+      <textarea autoFocus aria-label="Edit reply" rows={3} maxLength={1000} value={edit} onChange={event => setEdit(event.target.value)} />
+      <div className="reply-actions"><button className="primary" disabled={pending || !edit.trim()}>Save edit</button>
+        <button type="button" className="text-button" disabled={pending} onClick={() => setEdit(null)}>Cancel</button></div>
+    </form>}
+    {error && <p className="error" role="alert">{error}</p>}
+    <div className="reply-actions">
+      <button className="text-button" aria-expanded={replying} onClick={() => {
+        if (!actions.profile) return actions.requireProfile();
+        setReplying(!replying);
+      }}>{replying ? 'Cancel reply' : 'Reply'}</button>
+      {actions.userId === entry.author_id && edit === null && <button className="text-button" onClick={() => setEdit(entry.body)}>Edit</button>}
+      {(entry.has_children || expanded) && <button className="text-button" onClick={toggle} aria-expanded={expanded}>{expanded ? 'Hide replies' : 'Show replies'}</button>}
+    </div>
+    {replying && <EntryForm table="replies" fields={{ post_id: postId, parent_reply_id: entry.id }}
+      label={entry.profile?.username ? `Reply to @${entry.profile.username}` : 'Reply to this comment'} focus {...actions}
+      onSent={async () => { setReplying(false); setExpanded(true); setBranchRevision(value => value + 1); await refresh(1); }} />}
+    {expanded && <ReplyBranch key={branchRevision} postId={postId} parentId={entry.id} newest={newest} onChanged={onChanged} {...actions} />}
+  </article>;
 }
 
-function Post({ post, refresh, onRoom, campus, initiallyExpanded = false, canSave, saved, refreshBookmarks, ...actions }) {
+function ReplyBranch({ postId, parentId = null, newest, onChanged, ...actions }) {
+  const [page, setPage] = useState(0);
+  const load = useCallback(() => getReplies(postId, parentId, newest, page), [postId, parentId, newest, page]);
+  const resource = useResource(load);
+  const refresh = async (delta = 0) => { onChanged(delta); await resource.refresh(); };
+
+  return <div className={parentId ? 'reply-branch' : undefined}>
+    <Status resource={resource} />
+    {resource.items?.slice(0, replyPageSize).map(entry => <ReplyCard key={entry.id} entry={entry} postId={postId}
+      newest={newest} refresh={refresh} onChanged={onChanged} {...actions} />)}
+    {(page > 0 || resource.items?.length > replyPageSize) && <nav className="pagination" aria-label="Reply pages">
+      <button className="text-button" disabled={!page} onClick={() => setPage(value => value - 1)}>Previous</button>
+      <span>Page {page + 1}</span>
+      <button className="text-button" disabled={!(resource.items?.length > replyPageSize)} onClick={() => setPage(value => value + 1)}>Next</button>
+    </nav>}
+    {!parentId && <EntryForm table="replies" fields={{ post_id: postId }} label="Write a reply" onSent={() => refresh(1)} {...actions} />}
+  </div>;
+}
+
+function Replies({ post, onReplyChange, ...actions }) {
+  const [newest, setNewest] = useState(false);
+  return <section className="replies" aria-label="Replies">
+    <div className="reply-toolbar">
+      <label>Sort replies <select value={newest ? 'newest' : 'oldest'} onChange={event => setNewest(event.target.value === 'newest')}>
+        <option value="oldest">Oldest</option><option value="newest">Newest</option>
+      </select></label>
+    </div>
+    <ReplyBranch key={String(newest)} postId={post.id} newest={newest} onChanged={onReplyChange} {...actions} />
+  </section>;
+}
+
+function Post({ post, refresh, update, onRoom, campus, initiallyExpanded = false, canSave, savedFeed, ...actions }) {
   const [expanded, setExpanded] = useState(initiallyExpanded);
+  const postElement = useRef(null);
+  const repliesId = useId();
+  useEffect(() => {
+    if (initiallyExpanded) postElement.current?.scrollIntoView({ block: 'nearest' });
+  }, [initiallyExpanded]);
   const { run, pending, error } = useAction();
 
   return (
-    <article className="post">
+    <article className="post" ref={postElement}>
       <div className="entry-head">
         <Author entry={post} />
         {campus ? (post.campus_pinned_at && <span className="campus-pinned-label"><Pin size={14} aria-hidden="true" /> Announcement</span>)
           : <button className="room-tag" onClick={() => onRoom(post.room_id)}><Hash size={14} />{roomById[post.room_id]?.name ?? 'Campus'}</button>}
       </div>
+      {post.title && <h3 className="post-title">{post.title}</h3>}
       <p className="post-body">{post.body}</p>
+      <PostImages images={post.post_images} />
       <div className="post-actions">
         <button className={post.liked ? 'liked' : ''} aria-pressed={post.liked} aria-label={post.liked ? 'Remove like' : 'Like post'} disabled={pending} onClick={() => {
           if (!actions.profile) return actions.requireProfile();
-          run(async () => { await setReaction(post, actions.userId); await refresh(); });
+          run(async () => {
+            await setReaction(post, actions.userId);
+            update(post.id, current => ({
+              ...current, liked: !post.liked,
+              reactionCount: Math.max(0, current.reactionCount + Number(!post.liked) - Number(current.liked)),
+            }));
+          });
         }}><Heart size={17} fill={post.liked ? 'currentColor' : 'none'} />{post.reactionCount || 'Like'}</button>
-        <button aria-expanded={expanded} onClick={() => setExpanded(!expanded)}><MessageCircle size={17} />{post.replyCount ? `${post.replyCount} ${post.replyCount === 1 ? 'reply' : 'replies'}` : 'Reply'}</button>
-        {canSave && <button type="button" className="post-save" aria-pressed={saved === true} aria-label={saved ? 'Remove saved post' : 'Save post'} disabled={pending || saved === undefined} onClick={() => run(async () => {
-          await setPostBookmark(post.id, !saved);
-          await refreshBookmarks();
-        }, 'Couldn’t update your saved posts. Try again.')}><Bookmark size={17} fill={saved ? 'currentColor' : 'none'} />{saved ? 'Saved' : 'Save'}</button>}
+        <button aria-expanded={expanded} aria-controls={repliesId} onClick={() => setExpanded(value => !value)}><MessageCircle size={17} />{post.replyCount ? `${post.replyCount} ${post.replyCount === 1 ? 'reply' : 'replies'}` : 'Reply'}</button>
+        {canSave && <button type="button" className="post-save" aria-pressed={post.saved} aria-label={post.saved ? 'Remove saved post' : 'Save post'} disabled={pending} onClick={() => run(async () => {
+          await setPostBookmark(post.id, !post.saved);
+          if (savedFeed) await refresh();
+          else update(post.id, current => ({ ...current, saved: !post.saved }));
+        }, 'Couldn’t update your saved posts. Try again.')}><Bookmark size={17} fill={post.saved ? 'currentColor' : 'none'} />{post.saved ? 'Saved' : 'Save'}</button>}
         {campus?.can_manage && <button type="button" disabled={pending} onClick={() => run(async () => {
           await campusApi.pin(campus.room_id, post);
           await refresh();
@@ -353,52 +459,100 @@ function Post({ post, refresh, onRoom, campus, initiallyExpanded = false, canSav
         <EntryControls entry={post} table="posts" onDelete={refresh} {...actions} />
       </div>
       {error && <p className="error" role="alert">{error}</p>}
-      {expanded && <Replies post={post} refreshPosts={refresh} {...actions} />}
+      <div id={repliesId} hidden={!expanded}>{expanded && <Replies post={post} onReplyChange={delta => {
+        if (delta) update(post.id, current => ({ ...current, replyCount: Math.max(0, current.replyCount + delta) }));
+      }} {...actions} />}</div>
     </article>
   );
 }
 
-function Feed({ roomId, query, member, onRoom, postId, markRoomRead, filter, memberships, canSave, campus, ...actions }) {
+function Feed({ roomId, member, onRoom, postId, markRoomRead, memberships, canSave, campus, ...actions }) {
   const [page, setPage] = useState(0);
+  const [cursors, setCursors] = useState([]);
+  const [filter, setFilter] = useState('recent');
+  const [query, setQuery] = useState('');
+  const [term, setTerm] = useState('');
+  const [searchRoom, setSearchRoom] = useState('');
+  const [searchSort, setSearchSort] = useState('relevance');
+  const [feedSort, setFeedSort] = useState('latest');
+  const searching = Boolean(term && !postId);
+  const cursor = cursors[page - 1];
+  function resetPage() {
+    setPage(0);
+    setCursors([]);
+  }
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setTerm(query.trim());
+      resetPage();
+    }, query.trim() ? 300 : 0);
+    return () => clearTimeout(timer);
+  }, [query]);
   const savedFeed = filter === 'saved';
   const joinedFeed = filter === 'joined';
-  const joinedRooms = joinedFeed ? memberships.items : undefined;
   const campusFeed = Boolean(campus);
-  const publicRoomsOnly = !roomId && !postId && filter === 'recent';
-  const load = useCallback(() => member && (!joinedFeed || joinedRooms) ? getPosts(roomId, actions.userId, postId, {
-    joinedRooms, savedPage: savedFeed ? page : undefined, campus: campusFeed, publicRoomsOnly,
-  }) : Promise.resolve([]), [member, roomId, actions.userId, postId, joinedFeed, joinedRooms, savedFeed, page, campusFeed, publicRoomsOnly]);
+  const load = useCallback(signal => {
+    if (!member) return Promise.resolve([]);
+    return getFeedPage(roomId || (searching ? searchRoom : '') || null, {
+      term, filter, sort: searching ? searchSort : feedSort, page, postId, cursor, signal,
+    });
+  }, [member, roomId, postId, page, searching, searchRoom, term, filter, searchSort, feedSort, cursor]);
   const resource = useResource(load);
-  const bookmarkIds = useMemo(() => canSave && !savedFeed ? resource.items?.map(post => post.id) : null, [canSave, savedFeed, resource.items]);
-  const loadBookmarks = useCallback(() => bookmarkIds?.length ? getPostBookmarks(bookmarkIds) : Promise.resolve([]), [bookmarkIds]);
-  const bookmarks = useResource(loadBookmarks);
-  useRoomReadMarker(!query && !postId && !campusFeed ? roomId : null, 'posts', resource.error ? null : resource.items?.[0]?.id, markRoomRead);
-  const term = query.trim().toLowerCase();
-  const items = savedFeed ? resource.items?.slice(0, savedPostsPageSize) : resource.items;
-  const posts = items?.filter(post => [post.body, post.profile?.name, roomById[post.room_id]?.name]
-    .some(value => value?.toLowerCase().includes(term)));
+  useRoomReadMarker(!query && !postId && !campusFeed && !page && feedSort === 'latest' ? roomId : null, 'posts',
+    resource.error ? null : resource.items?.[0]?.id, markRoomRead);
+  const pageSize = postId ? null : postFeedPageSize;
+  const posts = pageSize ? resource.items?.slice(0, pageSize) : resource.items;
+  const update = (id, transform) => resource.update(items => items.map(post => post.id === id ? transform(post) : post));
+
+  function nextPage() {
+    if (feedSort === 'latest' && !searching && !campusFeed && posts?.length) {
+      const { id, created_at } = posts.at(-1);
+      setCursors(previous => [...previous.slice(0, page), { id, created_at }]);
+    }
+    setPage(value => value + 1);
+  }
 
   if (!member) return <div className="signin-state"><h3>Join the conversation</h3><p>Sign in to read posts, ask a question, or share something with other students.</p><button className="primary" onClick={actions.requireProfile}>Sign in or create an account <ArrowRight size={15} /></button></div>;
 
-  if (joinedFeed && (memberships.error || !joinedRooms)) return <Status resource={memberships} />;
   const emptyMessage = postId ? 'This post is no longer available.'
-    : term ? 'No matching posts.'
+    : term ? 'No posts match your search. Try a shorter word or a different room.'
+    : feedSort !== 'latest' ? 'No posts with enough activity yet. Try Latest.'
     : savedFeed ? (page ? 'No saved posts on this page.' : 'No saved posts yet.')
-    : joinedFeed ? (joinedRooms.length ? 'No posts in your joined rooms yet.' : 'Join a room to see its posts here.')
+    : joinedFeed ? (memberships?.items?.length ? 'No posts in your joined rooms yet.' : 'Join a room to see its posts here.')
     : 'No posts in this room yet.';
 
   return (
     <div className="feed">
-      <Status resource={resource} />
-      {bookmarks.error && <p className="error" role="status">Couldn’t load your saved posts. <button className="text-button" onClick={bookmarks.refresh}>Try again</button></p>}
+      {canSave && !roomId && !postId && <nav className="view-switch personal-feed-switch" aria-label="Post filters">
+        {feedFilters.map(([value, label]) => <button key={value} aria-pressed={filter === value} onClick={() => { setFilter(value); resetPage(); }}>{label}</button>)}
+      </nav>}
+      {!postId && <div className="post-search" role="search" aria-label="Post search">
+        <label className="post-search-input"><Search size={17} aria-hidden="true" />
+          <input type="search" aria-label="Search posts" placeholder="Search posts" maxLength={120} value={query} onChange={event => setQuery(event.target.value)} />
+        </label>
+        {query.trim() && <>
+          {!roomId && <select aria-label="Filter search by room" value={searchRoom} onChange={event => { setSearchRoom(event.target.value); resetPage(); }}>
+            <option value="">All rooms</option>
+            {rooms.map(room => <option key={room.id} value={room.id}>{room.name}</option>)}
+          </select>}
+          <select aria-label="Sort search results" value={searchSort} onChange={event => { setSearchSort(event.target.value); resetPage(); }}>
+            <option value="relevance">Relevance</option>
+            <option value="latest">Recency</option>
+          </select>
+        </>}
+      </div>}
+      {!postId && !query.trim() && <nav className="view-switch post-sort" aria-label="Sort posts">
+        {feedOrders.map(([value, label]) => <button key={value} aria-pressed={feedSort === value} onClick={() => { setFeedSort(value); resetPage(); }}>{label}</button>)}
+      </nav>}
+      <Status resource={resource} loading={searching ? 'Searching posts…' : 'Loading posts…'} />
       {postId && <button className="text-button" onClick={() => onRoom(roomId, 'posts')}>All posts in this room</button>}
-      {posts?.length === 0 && <p className="state">{emptyMessage}</p>}
+      {posts?.length === 0 && <p className="state" role="status">{emptyMessage}</p>}
       {posts?.map(post => <Post key={post.id} post={post} refresh={resource.refresh} onRoom={onRoom} campus={campus} initiallyExpanded={Boolean(postId)}
-        canSave={canSave} saved={savedFeed ? true : bookmarks.items?.includes(post.id)} refreshBookmarks={savedFeed ? resource.refresh : bookmarks.refresh} {...actions} />)}
-      {savedFeed && (page > 0 || resource.items?.length > savedPostsPageSize) && <nav className="pagination" aria-label="Saved posts pages">
+        canSave={canSave} savedFeed={savedFeed} update={update} {...actions} />)}
+      {pageSize && (page > 0 || resource.items?.length > pageSize) && <nav className="pagination" aria-label="Post pages">
         <button className="text-button" disabled={page === 0} onClick={() => setPage(value => value - 1)}>Previous</button>
         <span>Page {page + 1}</span>
-        <button className="text-button" disabled={!(resource.items?.length > savedPostsPageSize)} onClick={() => setPage(value => value + 1)}>Next</button>
+        <button className="text-button" disabled={!(resource.items?.length > pageSize)} onClick={nextPage}>Next</button>
       </nav>}
     </div>
   );
@@ -493,7 +647,6 @@ function App() {
   const [recovery, setRecovery] = useState(false);
   const [authMode, setAuthMode] = useState('login');
   const [authNotice, setAuthNotice] = useState('');
-  const [query, setQuery] = useState('');
   const [mobile, setMobile] = useState(false);
   const mobileMenu = useRef(null);
   const closeMenu = useRef(null);
@@ -503,7 +656,6 @@ function App() {
   const [admin, setAdmin] = useState(null);
   const [roleError, setRoleError] = useState(false);
   const [roleRetry, setRoleRetry] = useState(0);
-  const [feedPreference, setFeedPreference] = useState(null);
   const userId = sessionUser?.id;
   const registration = registrationState?.userId === userId ? registrationState?.status : null;
   const member = Boolean(userId && registration?.complete);
@@ -513,7 +665,6 @@ function App() {
   const specialView = helpView || ['ambassadors', 'admin', 'messages', 'members', 'verification', 'globe', 'campus', 'welcome'].includes(view);
   const activityUserId = sessionUser?.email_confirmed_at && !sessionUser.is_anonymous ? userId : null;
   const canMessage = Boolean(member && sessionUser?.email_confirmed_at && profile);
-  const filter = canMessage && !roomId && !postId && feedPreference?.userId === userId ? feedPreference.filter : 'recent';
   const needsMemberships = !specialView || view === 'welcome';
   const loadMemberships = useCallback(() => canMessage && needsMemberships ? getRoomMemberships() : Promise.resolve([]), [canMessage, needsMemberships, userId]);
   const memberships = useResource(loadMemberships);
@@ -612,8 +763,6 @@ function App() {
     if (destination.origin !== window.location.origin) { window.location.assign(destination.href); return; }
     window.history.pushState(null, '', destination.href);
     setRoute({ ...currentRoute(destination), roomId: nextRoom, view: nextView });
-    setFeedPreference(null);
-    setQuery('');
     setMobile(false);
     if (['globe', 'campus', 'welcome'].includes(nextView) || nextCountry || place?.editProfile || place?.editDetails || place?.showRecommendations) window.scrollTo(0, 0);
   }
@@ -650,12 +799,10 @@ function App() {
   }
 
   useEffect(() => {
-    const update = () => { setRoute(currentRoute(window.location)); setFeedPreference(null); };
+    const update = () => setRoute(currentRoute(window.location));
     window.addEventListener('popstate', update);
     return () => window.removeEventListener('popstate', update);
   }, []);
-
-  useEffect(() => { setFeedPreference(null); }, [userId]);
 
   useEffect(() => {
     if (!mobile) return;
@@ -724,13 +871,6 @@ function App() {
         <header className="topbar">
           <button className="icon-button mobile-menu" ref={mobileMenu} aria-label="Open navigation" aria-expanded={mobile} aria-controls="community-navigation" onClick={() => setMobile(!mobile)}><Menu size={23} /></button>
           <span className="topbar-label">The student community</span>
-          {!specialView && <label className="search">
-            <Search size={17} />
-            <input type="search" aria-label="Search recent posts" placeholder="Search recent posts" value={query} onChange={event => {
-              setQuery(event.target.value);
-              if (view === 'chat') { const url = roomUrl(roomId, 'posts', window.location, false); history.replaceState(null, '', url); setRoute({ roomId, view: 'posts' }); }
-            }} />
-          </label>}
           {admin && <span className="admin-label">Admin</span>}
           {member && <button className="icon-button" aria-label={`Messages${inbox.unread_count ? `, ${inbox.unread_count} unread` : ''}`} onClick={() => navigate(null, 'messages')}><MessageCircle size={20} /><UnreadBadge count={inbox.unread_count} /></button>}
           {canMessage && <NotificationBell key={userId} notifications={notifications} onOpen={item => item.kind.startsWith('friend_') ? navigate(null, 'members') : item.kind === 'dm' ? navigate(null, 'messages', item.conversation_id) : navigate(item.room_id, 'posts', null, item.post_id)} />}
@@ -751,9 +891,11 @@ function App() {
             ) : view === 'campus' ? (
               <CampusPage key={`${userId}:${institutionId}:${registration?.institution?.id}`} institutionId={institutionId}
                 eligible={canMessage} signIn={requireProfile} editProfile={requireProfile} onOpen={openCampus} onBack={() => openCampus(null)}
+                onGlobe={item => canMessage ? navigate(null, 'globe', null, null, item.country_code,
+                  { cityId: item.globe_city_id, schoolName: item.id }) : requireProfile()}
                 userId={userId} admin={admin} notice={notice} renderDiscussion={(campus, feedVersion) => <section aria-label="Campus discussions">
                   <div className="campus-discussion-header"><h2>Discussions</h2><button className="primary" onClick={() => setModal({ campus })}><Plus size={17} /> New post</button></div>
-                  <Feed key={`${campus.room_id}:${revision}:${feedVersion}`} campus={campus} roomId={campus.room_id} query="" member canSave onRoom={navigate} {...actions} />
+                  <Feed key={`${campus.room_id}:${revision}:${feedVersion}:${postId}`} campus={campus} roomId={campus.room_id} postId={postId} member canSave onRoom={navigate} {...actions} />
                 </section>} />
             ) : view === 'welcome' ? canMessage ? (
               <GettingStarted key={userId} userId={userId} profile={profile} institutionId={registration?.institution?.id}
@@ -792,16 +934,13 @@ function App() {
                     <button aria-pressed={view === 'posts'} onClick={() => navigate(roomId, 'posts')}>Posts<UnreadBadge count={roomUnread(roomId, 'posts')} label="unread posts" /></button>
                     <button aria-pressed={view === 'chat'} onClick={() => navigate(roomId, 'chat')}>Room chat<UnreadBadge count={roomUnread(roomId, 'chat')} label="unread room messages" /></button>
                   </div>
-                ) : <h2>Recent conversations</h2>}
+                ) : <h2>Conversations</h2>}
                 {view === 'posts' && <button className="primary" onClick={() => profile ? setModal('compose') : requireProfile()}><Plus size={17} /> New post</button>}
               </div>
-              {canMessage && !room && !postId && <nav className="view-switch personal-feed-switch" aria-label="Post filters">
-                {feedFilters.map(([value, label]) => <button key={value} aria-pressed={filter === value} onClick={() => setFeedPreference({ userId, filter: value })}>{label}</button>)}
-              </nav>}
               {view === 'chat' ? (
                 <Chat key={roomId} roomId={roomId} member={member} markRoomRead={notifications.readRoom} {...actions} />
               ) : (
-                <Feed key={`${userId}:${roomId}:${revision}:${postId}:${filter}`} roomId={roomId} query={query} postId={postId} member={member} filter={filter} memberships={memberships} canSave={canMessage} onRoom={navigate} markRoomRead={notifications.readRoom} {...actions} />
+                <Feed key={`${userId}:${roomId}:${revision}:${postId}`} roomId={roomId} postId={postId} member={member} memberships={memberships} canSave={canMessage} onRoom={navigate} markRoomRead={notifications.readRoom} {...actions} />
               )}
             </section>
 
@@ -826,12 +965,11 @@ function App() {
           userId={userId} profile={profile} registration={registration} onSaved={handleProfileSaved} onSignOut={signOut}
           onWelcome={() => { setModal(null); navigate(null, 'welcome'); }} />
       </Modal>}
-      {(modal === 'compose' || modal?.campus) && <Modal title="New post" close={() => setModal(null)}>
-        <Compose selectedRoom={modal?.campus?.room_id ?? roomId} campus={modal?.campus} profile={profile} close={() => setModal(null)} onPosted={nextRoom => {
-          if (!modal?.campus) navigate(roomId ? nextRoom : null);
+      {(modal === 'compose' || modal?.campus) && <Compose selectedRoom={modal?.campus?.room_id ?? roomId}
+        campus={modal?.campus} close={() => setModal(null)} onPosted={post => {
+          navigate(post.room_id, 'posts', null, post.id);
           setRevision(value => value + 1);
-        }} />
-      </Modal>}
+        }} />}
       {modal?.kind && <Modal title={modal.kind === 'user' ? 'Report member' : `Report ${modal.kind}`} close={() => setModal(null)}>
         <ReportForm report={modal} onSent={() => { setModal(null); setNotice('Report sent.'); }} />
       </Modal>}

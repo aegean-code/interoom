@@ -120,7 +120,9 @@ test('campus membership directories respect discovery and blocks, and leaving pr
   await assert.rejects(() => members(9), denied);
   await as(2, 'delete from public.room_memberships where room_id=$1', [room]);
   assert.deepEqual(await selectPosts(2), []);
-  assert.equal((await selectPosts(4)).length, 1);
+  assert.deepEqual(await selectPosts(4), [], 'blocked authors stay out of Campus feeds');
+  assert.equal((await selectPosts(5)).length, 1);
+  await as(2, 'select public.dm_set_block($1,false)', [id(4)]);
   await join(2);
   assert.equal((await selectPosts(2)).length, 1);
 });
@@ -165,4 +167,140 @@ test('changing the linked institution revokes existing private access and cannot
   assert.deepEqual(await selectPosts(3), []);
   assert.equal((await directory(3)).find(item => item.room_id === room).application_status, 'revoked');
   assert.equal((await db.query('select body from public.posts where id=$1', [post.id])).rows[0].body, 'Private discussion @campus_member_9');
+});
+
+test('indexed post search ranks titles, matches reply prefixes and respects all room boundaries', async () => {
+  const search = (n, term, target = null, scope = 'recent', sort = 'relevance') =>
+    rpc(n, 'select public.search_post_ids($1,$2,$3,$4) as value', [term, target, scope, sort]);
+  const [title] = await as(2, "insert into public.posts(room_id,title,body) values('general','Calculus','Exam preparation') returning id");
+  const [reply] = await as(9, "insert into public.posts(room_id,body) values('study-lounge','Exam preparation') returning id");
+  await as(9, "insert into public.replies(post_id,body) values($1,'Calculus exercises')", [reply.id]);
+  assert.deepEqual(await search(9, 'CaLC'), [title.id, reply.id]);
+  assert.deepEqual(await search(9, 'calc', null, 'recent', 'latest'), [reply.id, title.id]);
+  assert.deepEqual(await search(9, 'calc', 'study-lounge'), [reply.id]);
+  assert.deepEqual(await search(9, '%_'), []);
+  assert.deepEqual(await search(9, 'calc', null, 'saved'), []);
+  await as(9, 'insert into public.post_bookmarks(post_id) values($1)', [title.id]);
+  assert.deepEqual(await search(9, 'calc', null, 'saved'), [title.id]);
+  await as(2, 'select public.dm_set_block($1,true)', [id(9)]);
+  assert.deepEqual(await search(9, 'calc'), [reply.id]);
+  assert.deepEqual(await search(2, 'calc'), [title.id]);
+  await as(2, 'select public.dm_set_block($1,false)', [id(9)]);
+  await db.query('update public.replies set moderated=true where post_id=$1', [reply.id]);
+  assert.deepEqual(await search(9, 'calc'), [title.id]);
+  assert.deepEqual(await search(9, 'private', room), []);
+  assert.deepEqual(await search(3, 'private', room), [], 'revoked membership');
+  assert.deepEqual(await search(2, 'private', room), [post.id]);
+  assert.deepEqual(await search(2, 'private'), [], 'Campus stays out of the public feed');
+  assert.deepEqual(await search(2, 'private', null, 'joined'), [post.id]);
+  await assert.rejects(() => as(null, "select public.search_post_ids('private')", [], 'anon'), denied);
+});
+
+test('ranking uses distinct visible participants and retains the original reaction time', async () => {
+  const feed = (n, order, target = 'culture-exchange') =>
+    rpc(n, "select public.feed_post_ids($1,'recent',$2) as value", [target, order]);
+  const [old] = await as(2, "insert into public.posts(room_id,body) values('culture-exchange','Archived topic') returning id");
+  const [recent] = await as(9, "insert into public.posts(room_id,body) values('culture-exchange','Current topic') returning id");
+  await db.query("update public.posts set created_at=now()-interval '30 days' where id=$1", [old.id]);
+  for (const n of [3, 5]) {
+    const [reply] = await as(n, "insert into public.replies(post_id,body) values($1,'Archived discussion') returning id", [old.id]);
+    await db.query("update public.replies set created_at=now()-interval '20 days' where id=$1", [reply.id]);
+  }
+  for (let i = 0; i < 4; i++) await as(2, "insert into public.replies(post_id,body) values($1,'Current discussion')", [recent.id]);
+  const [reaction] = await as(2, 'insert into public.reactions(post_id) values($1) returning first_reacted_at', [recent.id]);
+  await as(2, 'delete from public.reactions where post_id=$1 and author_id=$2', [recent.id, id(2)]);
+  const [reactedAgain] = await as(2, 'insert into public.reactions(post_id) values($1) returning first_reacted_at', [recent.id]);
+  assert.deepEqual(reactedAgain, reaction);
+  assert.deepEqual(await feed(9, 'latest'), [recent.id, old.id]);
+  assert.deepEqual(await feed(9, 'popular'), [old.id, recent.id]);
+  assert.deepEqual(await feed(9, 'trending'), [recent.id]);
+  assert.deepEqual(await feed(9, 'latest', room), []);
+});
+
+test('threaded comments preserve privacy, notifications, and surviving descendants', async () => {
+  const thread = (n, target, parent = null, newest = false) => rpc(n,
+    'select public.post_thread($1,$2,$3) as value', [target, parent, newest]);
+  const [publicPost] = await as(2, "insert into public.posts(room_id,body) values('life-abroad','Thread test') returning id");
+  const [parent] = await as(9, "insert into public.replies(post_id,body) values($1,'Parent') returning id", [publicPost.id]);
+  const [child] = await as(5, "insert into public.replies(post_id,parent_reply_id,body) values($1,$2,'Child') returning id", [publicPost.id, parent.id]);
+  assert.deepEqual((await thread(2, publicPost.id)).map(item => [item.id, item.has_children]), [[parent.id, true]]);
+  assert.deepEqual((await thread(2, publicPost.id, parent.id, true)).map(item => item.id), [child.id]);
+  assert.deepEqual(await thread(9, post.id), []);
+  await assert.rejects(() => as(2, "insert into public.replies(post_id,parent_reply_id,body) values($1,$2,'Cross post')", [post.id, parent.id]), denied);
+  assert.deepEqual(await as(9, "update public.replies set body='Other author' where id=$1 returning id", [child.id]), []);
+  const [edited] = await as(5, "update public.replies set body='Edited reply' where id=$1 returning edited_at", [child.id]);
+  assert.ok(edited.edited_at);
+  const notices = await db.query("select recipient_id from public.notifications where reply_id=$1 and kind='reply' order by recipient_id", [child.id]);
+  assert.deepEqual(notices.rows.map(item => item.recipient_id), [id(2), id(9)]);
+  await db.query('update public.replies set moderated=true where id=$1', [parent.id]);
+  assert.deepEqual(await thread(2, publicPost.id, parent.id), []);
+  assert.deepEqual((await thread(2, publicPost.id)).map(item => item.id), [child.id]);
+  await db.query('update public.replies set moderated=false where id=$1', [parent.id]);
+  await as(9, 'delete from public.replies where id=$1', [parent.id]);
+  assert.deepEqual((await thread(2, publicPost.id)).map(item => item.id), [child.id]);
+});
+
+test('image staging and publishing are isolated from unauthorized users and deletion preserves evidence', async () => {
+  const stage = async n => {
+    const { rows: [{ value }] } = await db.query('select public.post_image_reserve($1) as value', [id(n)]);
+    await db.query('update public.post_images set ready_at=now() where id=$1', [value]);
+    return value;
+  };
+  const publish = (n, nonce, target, images) => rpc(n,
+    "select public.publish_post($1,$2,'A photo','Attachments test',$3) as value", [nonce, target, images]);
+  const image = await stage(2);
+  const nonce = id(100);
+  await assert.rejects(() => as(2, 'select public.post_image_reserve($1)', [id(2)]), denied);
+  await assert.rejects(() => as(2, 'select public.post_image_sweep()'), denied);
+  await assert.rejects(() => publish(9, nonce, room, []), denied);
+  await assert.rejects(() => publish(9, nonce, 'general', [image]), { code: 'P0002' });
+  await assert.rejects(() => publish(2, nonce, room, [image, image]), { code: 'P0002' });
+  await assert.rejects(() => publish(2, nonce, room, Array(5).fill(image)), { code: '22023' });
+  assert.deepEqual(await as(2, 'select id from public.post_images where id=$1', [image]), []);
+  const item = await publish(2, nonce, room, [image]);
+  assert.deepEqual(await publish(2, nonce, 'general', []), item);
+  assert.deepEqual(await as(2, 'select id from public.post_images where id=$1', [image]), [{ id: image }]);
+  assert.deepEqual(await as(9, 'select id from public.post_images where id=$1', [image]), []);
+  assert.deepEqual(await as(3, 'select id from public.post_images where id=$1', [image]), []);
+  const mediaPath = `${image}.jpg`;
+  await db.query("insert into storage.objects(bucket_id,name) values('post-images',$1)", [mediaPath]);
+  assert.deepEqual(await as(2, "select name from storage.objects where bucket_id='post-images'"), []);
+  await assert.rejects(() => as(2, "insert into storage.objects(bucket_id,name) values('post-images','unverified.jpg')"), denied);
+  await as(4, "insert into public.reports(target_kind,target_id,reason) values('post',$1,'Photo evidence fixture')", [item.id]);
+  await as(2, 'delete from public.posts where id=$1', [item.id]);
+  assert.deepEqual(await as(2, 'select id from public.post_images where id=$1', [image]), []);
+  assert.deepEqual(await publish(2, nonce, room, [image]), item, 'a successful request never resurrects a deleted post');
+  const disposable = await stage(2);
+  await db.query("update public.post_images set created_at=now()-interval '2 days' where id in ($1,$2)", [image, disposable]);
+  const { rows: [{ value: cleanup }] } = await db.query('select public.post_image_sweep() as value');
+  assert.ok(cleanup.includes(disposable));
+  assert.ok(!cleanup.includes(image));
+  await assert.rejects(() => publish(2, id(101), room, [disposable]), { code: 'P0002' });
+});
+
+test('one feed request returns only visible cards and keeps Latest pages stable across inserts', async () => {
+  const exact = (n, target, pid) => rpc(n,
+    "select public.post_feed_page(filter_room => $1,target_post => $2) as value", [target, pid]);
+  const [campusCard] = await exact(2, room, post.id);
+  assert.equal(campusCard.body, 'Private discussion @campus_member_9');
+  assert.equal(campusCard.replyCount, 1);
+  assert.equal(campusCard.profile.username, 'campus_member_2');
+  assert.equal(campusCard.profile.avatar_path, null);
+  assert.ok(!('school' in campusCard.profile));
+  assert.deepEqual(await exact(2, null, post.id), [], 'public exact links cannot cross into Campus');
+  assert.deepEqual(await exact(9, room, post.id), []);
+  await assert.rejects(() => as(null, 'select public.post_feed_page()', [], 'anon'), denied);
+
+  await db.query(`insert into public.posts (room_id,author_id,body,created_at)
+    select 'university-careers',$1,'Local pagination fixture',now() - make_interval(secs => n)
+    from generate_series(1,35) n`, [id(2)]);
+  const first = await rpc(9, "select public.post_feed_page('university-careers') as value");
+  assert.equal(first.length, 31);
+  const last = first[29];
+  await as(9, "insert into public.posts(room_id,body) values('university-careers','Newer concurrent topic')");
+  const next = await rpc(9, "select public.post_feed_page('university-careers', before_at => $1, before_post => $2) as value",
+    [last.created_at, last.id]);
+  assert.equal(next.length, 5);
+  assert.equal(next[0].id, first[30].id);
+  assert.equal(new Set([...first.slice(0, 30), ...next].map(item => item.id)).size, 35);
 });

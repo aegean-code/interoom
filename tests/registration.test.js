@@ -230,3 +230,121 @@ test('hidden profiles stay out of direct queries and message search until they p
   assert.deepEqual(await as(1, 'select id from public.profiles where id=$1', [user(6)]), [{ id: user(6) }]);
   assert.ok(!(await rpc(1, 'select public.dm_search_members($1) as value', ['Local Member'])).some(item => item.id === user(6)));
 });
+
+test('admins can add, import, verify, and correct catalog entries without changing membership', async () => {
+  const fields = (name, city = 'Isolated Catalog City') => ({
+    name, city, kind: 'school', country_code: 'GB', latitude: '51.5', longitude: '-0.12', source_url: 'https://example.org/campus',
+  });
+  const first = fields('Local Catalog Academy');
+  const manage = (n, input, id = null, version = null, decision = 'pending', checked = false) => rpc(n,
+    'select public.institution_admin_save($1,$2,$3,$4,$5) as value', [input, id, version, decision, checked]);
+  const upload = (n, input, apply) => rpc(n, 'select public.institution_admin_import($1,$2) as value', [JSON.stringify(input), apply]);
+  await denied(() => manage(6, first));
+  await denied(() => upload(null, [first], false));
+  await invalid(() => manage(1, { ...first, latitude: 'Infinity' }));
+  await invalid(() => manage(1, { ...first, source_url: 'https://example.org@evil.example/campus' }));
+  await invalid(() => manage(1, first, null, null, 'verify'));
+  const id = await manage(1, first);
+  await assert.rejects(() => manage(1, { ...first, name: 'LOCAL  CATALOG Academy' }), { code: '23505' });
+  assert.deepEqual(await as(null, "select id from public.search_institutions('GB','Local Catalog Academy')"), []);
+  const second = fields('Local Imported Academy');
+  const rows = [first, second, { ...second, name: 'Local IMPORTED Academy' }, { ...fields('Bad Coordinates'), longitude: 'hello' }];
+  assert.deepEqual((await upload(1, rows, false)).map(item => item.status), ['rejected', 'ready', 'rejected', 'rejected']);
+  const list = term => rpc(1, 'select public.campus_admin_list($1,false,0) as value', [term]);
+  assert.deepEqual(await list(second.name), []);
+  assert.deepEqual((await upload(1, rows, true)).map(item => item.status), ['rejected', 'accepted', 'rejected', 'rejected']);
+  const [imported] = await list(second.name);
+  assert.equal(imported.proposed_latitude, 51.5);
+  assert.equal(imported.location_verified_at, null);
+  assert.equal(imported.listed, false);
+
+  const [saved] = await list(first.name);
+  assert.equal(await manage(1, first, id, saved.location_version, 'verify', true), id);
+  const globe = await rpc(1, "select public.social_globe_places('GB') as value");
+  const city = globe.find(item => item.label === first.city);
+  assert.deepEqual(city.campuses[0].coordinates, [-0.12, 51.5]);
+  assert.equal(city.count, 0);
+  assert.deepEqual(city.schools, []);
+  assert.equal((await db.query('select id from public.rooms where id = $1', ['campus-' + id])).rows.length, 0);
+  const [verified] = await list(first.name);
+  await assert.rejects(() => manage(1, first, id, saved.location_version, 'pending'), { code: '40001' });
+  await manage(1, { ...first, name: 'Corrected Catalog Academy', longitude: '-0.13' }, id, verified.location_version, 'verify', true);
+  const [corrected] = await list('Corrected Catalog Academy');
+  assert.equal(corrected.id, id);
+  assert.equal(corrected.longitude, -0.13);
+});
+
+test('founding, contributor and configurable early supporter awards enforce distinct eligibility and audit', async () => {
+  const readBadges = (n, targets) => rpc(n, 'select public.member_badges($1) as value', [targets.map(user)]);
+  const change = (n, target, badge, award = true) => as(n,
+    "select public.badge_admin_change($1,$2,$3,'Reviewed community contributions')", [user(target), badge, award]);
+  const cutoff = (n, date) => as(n, 'select public.badge_set_cutoff($1)', [date]);
+  const initial = await readBadges(1, [3]);
+  assert.ok(initial[user(3)].includes('founding_member'));
+  await db.query('delete from public.student_verifications where user_id=$1', [user(3)]);
+  assert.deepEqual((await readBadges(1, [3]))[user(3)], ['founding_member']);
+  await denied(() => readBadges(null, [3]));
+  await denied(() => change(3, 3, 'community_contributor'));
+  await denied(() => change(1, 1, 'community_contributor'));
+  await denied(() => as(1, "select public.set_school_ambassador($1,'Local School')", [user(1)]));
+  await denied(() => as(1, 'select * from interoom_private.member_badge_events'));
+  await invalid(() => change(1, 3, 'founding_member', false));
+  await invalid(() => change(1, 3, 'early_supporter'));
+  await denied(() => cutoff(3, '2024-01-01'));
+  await db.query("update auth.users set created_at = '2023-06-01T00:00:00Z' where id=$1", [user(3)]);
+  await db.query("update auth.users set created_at = '2024-01-01T00:00:00Z' where id=$1", [user(5)]);
+  await cutoff(1, '2024-01-01');
+  await invalid(() => change(1, 5, 'early_supporter'));
+  await change(1, 3, 'early_supporter');
+  await assert.rejects(() => cutoff(1, '2024-01-02'), { code: '40001' });
+  await change(1, 3, 'community_contributor');
+  await change(1, 3, 'community_contributor');
+  assert.deepEqual((await readBadges(3, [3]))[user(3)], ['community_contributor','early_supporter','founding_member']);
+  await as(3, 'select public.dm_set_block($1,true)', [user(1)]);
+  assert.deepEqual(await readBadges(1, [3]), {});
+  await as(3, 'select public.dm_set_block($1,false)', [user(1)]);
+  await change(1, 3, 'community_contributor', false);
+  const audit = await db.query("select action from interoom_private.member_badge_events where member_id=$1 and badge='community_contributor' order by id", [user(3)]);
+  assert.deepEqual(audit.rows.map(row => row.action), ['award','revoke']);
+});
+
+test('Founding Member is capped at one hundred permanent slots even after account deletion', async () => {
+  const previous = (await db.query("select count(*)::int as total from interoom_private.member_achievements where badge='founding_member'")).rows[0].total;
+  const people = Array.from({ length: 103 }, (_, i) => user(i + 100));
+  await db.query(`insert into auth.users(id,email_confirmed_at) select id,now() from unnest($1::uuid[]) id`, [people]);
+  await db.query(`insert into interoom_private.registration_exemptions select id from unnest($1::uuid[]) id`, [people]);
+  await db.query(`insert into public.profiles(id,name) select id,'Local Badge Fixture' from unnest($1::uuid[]) id`, [people]);
+  await db.query(`insert into public.student_verifications(user_id,school) select id,'Fixture school' from unnest($1::uuid[]) id`, [people]);
+  const { rows } = await db.query("select user_id,founding_slot from interoom_private.member_achievements where badge='founding_member' order by founding_slot");
+  assert.equal(rows.length,100);
+  assert.equal(rows[previous].user_id,people[0]);
+  assert.equal(rows[99].user_id,people[99-previous]);
+  await db.query('delete from auth.users where id=$1', [people[0]]);
+  await db.query("update public.student_verifications set school='Fixture school corrected' where user_id=$1", [people.at(-1)]);
+  const after = await db.query("select user_id from interoom_private.member_achievements where badge='founding_member' order by founding_slot");
+  assert.equal(after.rows.length,100);
+  assert.equal(after.rows[previous].user_id,null);
+  assert.ok(!after.rows.some(row => row.user_id === people.at(-1)));
+});
+
+test('public institution discovery searches cities and countries and labels participation without affiliation data', async () => {
+  const search = (term, n = null) => rpc(n, 'select public.institution_directory($1,0) as value', [term]);
+  const japan = await search('Japan Yokohama');
+  assert.equal(japan[0].name, 'Yokohama International School');
+  assert.equal(japan[0].verified_location, true);
+  assert.equal(japan[0].campus_enabled, false);
+  assert.ok(japan[0].globe_city_id);
+  const usa = await search('USA Cambridge');
+  assert.equal(usa[0].name, 'Massachusetts Institute of Technology');
+  assert.equal(usa[0].verified_location, false);
+  assert.equal(usa[0].globe_city_id, null);
+  assert.deepEqual(await search('Local Imported Academy'), [], 'pending imports are private');
+  const [institution] = await search('Bishkek International');
+  await as(1, "select public.campus_enable($1,'Public information for this fixture')", [institution.id]);
+  const [withCommunity] = await search('Bishkek Kyrgyzstan International');
+  assert.ok(withCommunity.campus_enabled);
+  assert.deepEqual(Object.keys(withCommunity).sort(),
+    ['id','name','kind','city','campus','country_code','country','verified_location','globe_city_id','campus_enabled'].sort());
+  assert.deepEqual(await search('%'), []);
+  await denied(() => as(null, "select public.social_globe_places('KG')"));
+});

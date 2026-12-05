@@ -32,3 +32,6 @@
 .trust-history summary{cursor:pointer;color:#4f6656}
 .trust-history li{padding:8px 0}.trust-history p{margin:4px 0}
 @media(max-width:600px){.trust-card{padding:18px}.trust-toolbar{align-items:flex-start;flex-wrap:wrap;gap:12px}.trust-card header{flex-wrap:wrap}.trust-tabs button{padding-left:10px;padding-right:10px}.student-verification .page-intro h1,.trust-admin .page-intro h1{font-size:31px}.trust-form button{width:100%;justify-content:center}}
+.institution-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; }
+.institution-import-results { max-height:16rem; overflow:auto; padding-inline-start:1.5rem; line-height:1.65; }
+@media(max-width:480px){.institution-fields{grid-template-columns:1fr}}

@@ -423,3 +423,26 @@ test('client sends only permitted profile fields and preserves failed operations
   assert.equal(notificationLabel({ kind: 'friend_request', name: 'Student' }), 'Student sent you a friend request');
   assert.equal(notificationLabel({ kind: 'friend_accepted', name: 'Student' }), 'Student accepted your friend request');
 });
+
+test('profile privacy keeps optional fields saved but removes them before peer search and matching', async () => {
+  const visibility = (n, visible) => asUser(n,
+    "select public.social_save_profile_visibility('Local bio','Local microscopy','Local dialect',true,true,'Microscopy club','Local exchange',false,$1)",
+    [visible]);
+  const rec = (n, filter, term = '') => rpc(n, 'select public.social_recommendations($1,$2,0) as value', [term, filter]);
+  await visibility(74, true);
+  await visibility(75, true);
+  assert.deepEqual((await directory(74, 'Microscopy club')).items.map(item => item.id), [id(75)]);
+  assert.equal((await rec(74, 'subjects')).items[0].subjects, 'Microscopy club');
+  await visibility(75, false);
+  assert.deepEqual((await directory(74, 'Microscopy club')).items, []);
+  const hidden = (await directory(74, '@friend_75')).items[0];
+  assert.equal(hidden.id, id(75));
+  for (const field of ['bio','interests','languages','subjects']) assert.equal(hidden[field], '');
+  assert.deepEqual((await rec(74, 'subjects')).items, []);
+  assert.deepEqual((await rec(75, 'experience')).items, []);
+  assert.equal((await directory(75)).own.subjects, 'Microscopy club');
+  assert.equal((await directory(75)).own.show_optional_details, false);
+  assert.deepEqual(await asUser(74, 'select subjects from public.member_details where user_id=$1', [id(75)]), []);
+  await visibility(75, true);
+  assert.equal((await rec(74, 'subjects')).items[0].id, id(75));
+});

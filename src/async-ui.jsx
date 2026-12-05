@@ -2,27 +2,39 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 
 export function useResource(load) {
   const [result, setResult] = useState({ load: null });
-  const request = useRef(0);
+  const request = useRef(null);
+  const activeLoad = useRef(null);
   const refresh = useCallback(async () => {
-    const id = ++request.current;
+    if (activeLoad.current !== load) return;
+    request.current?.abort();
+    const controller = new AbortController();
+    request.current = controller;
     try {
-      const items = await load();
-      if (id === request.current) setResult({ load, items });
+      const items = await load(controller.signal);
+      if (!controller.signal.aborted) setResult({ load, items });
     } catch {
-      if (id === request.current) setResult(previous => ({ ...(previous.load === load ? previous : {}), load, error: true }));
+      if (!controller.signal.aborted) setResult(previous => ({ ...(previous.load === load ? previous : {}), load, error: true }));
     }
   }, [load]);
 
   useEffect(() => {
+    activeLoad.current = load;
     refresh();
     window.addEventListener('focus', refresh);
     return () => {
-      request.current++;
+      activeLoad.current = null;
+      request.current?.abort();
       window.removeEventListener('focus', refresh);
     };
-  }, [refresh]);
+  }, [load, refresh]);
 
-  return { ...(result.load === load ? result : {}), refresh };
+  const update = useCallback(transform => {
+    if (activeLoad.current !== load) return;
+    request.current?.abort();
+    setResult(previous => previous.load === load && previous.items
+      ? { load, items: transform(previous.items) } : previous);
+  }, [load]);
+  return { ...(result.load === load ? result : {}), refresh, update };
 }
 
 export function useAction() {
@@ -48,9 +60,9 @@ export function useAction() {
   return { pending, error, run, clearError: () => setError('') };
 }
 
-export function Status({ resource }) {
+export function Status({ resource, loading = 'Loading…' }) {
   if (resource.error) {
     return <p className="state" role="status">Couldn’t load this. <button className="text-button" onClick={resource.refresh}>Try again</button></p>;
   }
-  return resource.items ? null : <p className="state" role="status">Loading…</p>;
+  return resource.items ? null : <p className="state" role="status">{loading}</p>;
 }

@@ -73,3 +73,11 @@ test('getting-started links keep their destination after reload', () => {
  assert.deepEqual(currentRoute(new URL(roomUrl(null, 'members', location, false, null, null, null, { showRecommendations: true }))),
    { roomId: null, view: 'members', showRecommendations: true });
 });
+
+test('private Campus post links retain the Campus rather than resolving as public post links', () => {
+  const institutionId = '70000000-0000-4000-8000-000000000123';
+  const postId = '70000000-0000-4000-8000-000000000124';
+  const location = new URL('https://study.interoom.org/');
+  const url = roomUrl(null, 'campus', location, true, null, postId, null, { institutionId });
+  assert.deepEqual(currentRoute(new URL(url)), { roomId: null, view: 'campus', institutionId, postId });
+});

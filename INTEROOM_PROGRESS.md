@@ -261,3 +261,103 @@ Audited main at `ac66821`, the public deployment and the hosted Supabase permiss
 - All 16 test files passed. The focused registration suite passed after the final report-policy update. Production build and diff checks passed. The local desktop and mobile Chromium smoke tests and targeted axe scans passed. The production dependency audit reported zero advisories.
 
 The changes are prepared for review on `audit/privacy-safety-review`. The staged rollout is pending. Apply `20261205123145_own_profile_school.sql` and `20261205123342_report_member_profiles.sql` first, deploy the compatible frontend, then apply `20261205123941_enforce_student_privacy.sql` and verify the hosted flows with controlled accounts. Operator identity and contact information, age/market policy, rights and retention procedures, and supplier configuration remain open.
+
+## Posts update — search
+
+Based on main at `a2864aa`. The existing feed now sends title, body, and reply searches to PostgreSQL. Search supports case-insensitive word prefixes, a room filter, relevance and recency, and pagination. The public feed excludes Campus by default. Joined, Saved, and Campus search all use the current viewer's row policies. Blocks apply in both directions to feed posts, replies, and reactions.
+
+Files include `src/main.jsx`, `src/posts.js`, `src/community.js`, `src/style.css`, and `tests/campus.test.js`. Migration `20261205180046_post_search.sql` adds optional titles, partial GIN indexes, and an invoker-only search RPC. Existing posts keep their bodies and can have no title.
+
+The focused Campus/search suite and Vite production build passed. Hosted policies were checked read-only. This batch is committed locally and awaits rollout with the remaining Posts work. Next is server-side feed sorting.
+
+## Posts update — feed sorting
+
+Latest, Trending, and Popular now share the feed and its All rooms, Joined rooms, and Saved filters. Trending uses eligible activity from the past seven days with a 48-hour half-life. Popular counts overall participation. A member can contribute one reply signal and one reaction signal per post, and authors' own activity is excluded. Removing and re-adding a reaction does not refresh its timestamp. Existing undated reactions contribute to Popular.
+
+Files include the Posts UI and data loaders, `src/style.css`, and `tests/campus.test.js`. Migration `20261205180325_ranked_post_feeds.sql` adds ranked pagination, indexes, and private first-reaction history. Campus announcements retain priority within their room.
+
+The focused suite and production build passed. The batch is committed locally and awaits rollout. Next is threaded replies.
+
+## Posts update — threaded replies
+
+Replies can target a comment in the same post. Branches open on demand, use separate pages of 20, and follow the selected newest/oldest order. Editing is restricted to the author. A removed, moderated, or blocked parent does not cause its visible descendants to disappear. Reply and mention notices still use the existing notification infrastructure. Public nested replies notify the parent author without duplicating an existing mention or post-owner notice. Campus retains its existing notification isolation.
+
+Files include `src/main.jsx`, `src/community.js`, `src/style.css`, `tests/campus.test.js`, and migration `20261205180328_threaded_replies.sql`. The migration preserves existing top-level replies and adds a same-post parent key, edit permissions, and a paginated invoker RPC.
+
+The eight focused database checks, build, and diff check passed. The batch is committed locally and awaits rollout. Browser verification is pending. Next is post images.
+
+## Posts update — private image attachments
+
+Post creation accepts up to four JPEG, PNG, or WebP images, with previews and removal. The existing profile photo decoder prepares smaller local previews. A Vercel Node.js function validates the bytes and re-encodes them with Sharp, discarding source metadata. Published images open in an accessible dialog. The private Supabase bucket accepts server writes only. Image requests use the viewer's JWT to verify that the viewer can still read the parent post. The frontend receives no permanent or signed Storage URLs.
+
+Files include `api/post-images.js`, `server/post-image.js`, `src/post-images.jsx`, the Posts integration and styles, `vercel.json`, and the focused attachment and Campus tests. Migration `20261205180330_post_images.sql` adds protected image metadata, transactional publication with a retry ID, and an orphan cleanup queue. The daily cleanup uses the Storage API and retains files tied to post moderation cases. Moderation evidence stays in the private bucket.
+
+The nine focused database checks, two image codec tests, production build and diff check passed. The batch is committed locally. Production rollout requires the database changes, a server-only `SUPABASE_SECRET_KEY` or `SUPABASE_SERVICE_ROLE_KEY`, and a Vercel `CRON_SECRET`. The real hosted image transport and cleanup remain unverified. Next is post creation polish.
+
+## Posts update — composition and exact links
+
+The existing composer now has an optional 120-character title, a 2,000-character body, and a clearly labeled room or Campus destination. It reports image preparation, upload, and publishing progress. A failed request retains the draft and previews. Successful staged uploads are reused when retrying, and the same request ID prevents duplicate publication after a lost response. An expired attachment can be uploaded again.
+
+Publishing opens the exact saved discussion. Public links retain their existing route, and Campus links include the institution and continue through the existing membership gate. Files include `src/main.jsx`, `src/routing.js`, `src/style.css`, and the focused routing and Campus tests. The image migration supplies the existing retry mechanism and a dedicated expired-upload error.
+
+The focused routing and Campus suites and production build passed. The batch is committed locally and awaits rollout. Next is the small visual pass and desktop/mobile verification.
+
+## Posts update — accessibility and responsive spacing
+
+Kept the current colors and card layout. Feed actions wrap at narrow widths, reply actions have larger touch targets, usernames can wrap, and search has a visible focus treatment and descriptive loading and empty states. Reply controls identify the discussion they expand. Exact links bring the post into view.
+
+Files include `src/main.jsx`, `src/async-ui.jsx`, and `src/style.css`. No database migration. The production build passed. Chromium ran the real app at 1280px, 390px, and 320px with isolated HTTP responses, covering search, feed controls, threaded discussion, image previews and lightbox, input preservation after a failed publish, and reloading the exact post link. No production records were used. This batch is committed locally and awaits rollout. Next is request consolidation, pagination, and full regression testing.
+
+## Posts update — feed delivery and final validation
+
+Search results, Latest, Trending, Popular, Saved and Joined now return the visible cards, author attribution, counts, reaction state, bookmarks, and attachment references in a single Supabase request. Search and sort stay selected when changing the room scope. Latest uses cursor pagination for public-room, Joined, and Saved browsing. Search, ranked pages, and pinned Campus discussions use bounded server pages. Likes and ordinary save actions update the card in place. Superseded feed requests are cancelled, and the feed still refreshes when the user returns to the tab.
+
+Files include `src/posts.js`, `src/community.js`, `src/main.jsx`, `src/async-ui.jsx`, and the Posts, Campus, and attachment tests. Migration `20261205181454_post_feed_delivery.sql` adds the consolidated invoker RPC. The image handler follows Vercel's standalone Node function signature and checks the caller's row-level access before using the Storage service credential. Post image and profile photo validation share the same file-signature checks.
+
+All 18 test files, the Vite production build, and the whitespace check passed. The runtime dependency audit reported zero advisories. Chromium at 1280px, 390px, and 320px verified search, sorting, threaded replies and edits, upload previews and removal, the larger image viewer, a failed publish and retry without a duplicate, and an exact link after reload. Isolated PostgreSQL verified hidden and blocked content, Campus access and revocation, author-only edits, report evidence retention, and Latest pagination across a concurrent insert. Substitute browser transports and isolated Storage metadata were used. No production users, posts, or engagement were created.
+
+Release status: production was checked read-only and still has the December 5 profile guard and Campus access guard. The Posts migrations and Vercel changes are staged on the feature branch. Apply the five new migrations in filename order to the target database. Hosted migration history has different timestamps for some existing migrations, so verify the target history and apply only these new files. Configure a server-only Supabase service credential and `CRON_SECRET` on Vercel, verify private attachment access and cleanup in a staging deployment, then release the compatible frontend. For You was optional and is deferred.
+
+## Coordinated release — institution management
+
+The release branch starts at Posts 2.0 commit `152324d` and retains all seven Posts commits. The existing Admin → Institution locations page now supports adding and editing institutions, reviewing proposed coordinates, and importing up to 100 CSV records with a server-validated preview and per-record report. The existing unique campus identity prevents duplicate records. Imports remain private and pending. Approval adds the public map point and can add a missing city using the reviewed campus as an approximate city position. Editing keeps the institution ID, and publishing a location does not enable Campus or award student verification.
+
+Files include `src/campus-admin.jsx`, `src/institution-csv.js`, the existing country picker and styles, and registration/CSV tests. Additive migration `20261205184645_manage_institutions.sql` reuses the existing catalog and location review RPC. Nine isolated PostgreSQL registration and privacy checks, two CSV tests, the Vite build, and whitespace checks passed. Production is unchanged.
+
+## Coordinated release — member badges
+
+Existing Verified Student and School Ambassador badges remain in place. Founding Member uses the first 100 active eligible student verifications at rollout, ordered by recorded approval time and member ID, followed by serialized new approvals. The award remains after a verification is revoked, and account deletion does not reopen a slot. Admins can award or revoke Community Contributor with a recorded reason. Early Supporter requires an administrator to set an exclusive registration date at midnight UTC and approve eligible recipients individually. No cutoff is seeded, and the first award locks it.
+
+Files include `src/badges.jsx`, existing account, member, author and admin interfaces, and badge coverage in the registration suite. Migration `20261205184648_member_badges.sql` protects the award ledger and audit trail, blocks self-assignments, and adds badge attribution to the existing feed and thread request. All 11 focused database checks, five feed-client tests, the production build, and diff checks passed. The feature branch is staged and production is unchanged.
+
+## Coordinated release — school discovery
+
+Student Globe and Interoom Campus now share a paginated public institution search by name, city, and country. Listings distinguish a verified location from a location awaiting review and an enabled Campus community from a public catalog entry. Verified results link to the existing Globe point. Participating listings link to the existing Campus entry and access gate. The public search returns institution details only, with no student affiliations or activity counts. The December 5 Globe and member-directory permissions are unchanged.
+
+Files include `src/institution-directory.jsx`, the existing Campus and Globe routes, `src/campus-api.js`, and focused catalog/privacy tests. Migration `20261205184650_institution_discovery.sql` adds the read-only catalogue search. All 12 registration, badge, catalog and privacy checks, the Vite build, and diff checks passed. Production is unchanged.
+
+## Coordinated release — profile privacy and presentation
+
+The existing profile shows earned badges and groups interests, spoken languages, and subjects on member cards. Profile privacy includes a control that keeps optional profile values saved privately while removing them from member cards, search, and recommendation matching. Existing discovery, friend-request, shared-room and Globe settings are preserved. Existing members retain their current optional-detail visibility. Optional banners were deferred.
+
+Files include `src/members.jsx`, `src/members-api.js`, `src/members.css`, and the member regression tests. Migration `20261205185756_optional_profile_visibility.sql` updates the current owner write path and masks private fields before directory matching. All 16 focused member checks, the build, and diff checks passed. Production is unchanged.
+
+## Coordinated release — validation and deployment status
+
+The combined branch includes the latest main at `a2864aa` and the seven original Posts 2.0 commits. All 19 automated test files and the Vite build passed. Tests exercised the real Vercel image handler against isolated Supabase responses for eligibility, byte validation, storage readiness, private downloads, and secret-gated cleanup. Chromium checked Posts 2.0 at 1280px, 390px and 320px, and institution creation, editing and verification, CSV results, badge administration, Globe discovery and saved profile privacy at 1280px and 390px. The browser used isolated fixtures. No production users, schools, uploads, posts, or engagement were created.
+
+The release uses its own daily Vercel cleanup route, `/api/post-image-cleanup`, which processes bounded batches. Vercel has a new production-only sensitive `CRON_SECRET`. Existing Supabase migration history was checked read-only. Hosted names show the December 5 privacy migrations are already applied under their hosted timestamps.
+
+Pending additive migrations, in repository order:
+
+1. `20261205180046_post_search.sql`
+2. `20261205180325_ranked_post_feeds.sql`
+3. `20261205180328_threaded_replies.sql`
+4. `20261205180330_post_images.sql`
+5. `20261205181454_post_feed_delivery.sql`
+6. `20261205184645_manage_institutions.sql`
+7. `20261205184648_member_badges.sql`
+8. `20261205184650_institution_discovery.sql`
+9. `20261205185756_optional_profile_visibility.sql`
+
+Production deployment and these nine migrations are pending. Vercel needs the matching Supabase project's sensitive, server-only `SUPABASE_SECRET_KEY` (or the legacy `SUPABASE_SERVICE_ROLE_KEY`). The connected Supabase API exposes publishable keys only. Configure the matching variables for an isolated hosted preview if one is available, verify the image flows there, and apply only the new migrations in order before the combined merge. The production site and database schema remain unchanged.

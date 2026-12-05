@@ -1,6 +1,6 @@
 import { createBrowserClient } from '@supabase/ssr';
 import { isInteroomHost } from './routing';
-import { loadPosts } from './posts';
+import { loadFeedPage } from './posts';
 import { loadOwnProfile } from './profiles';
 
 const url = import.meta.env.VITE_SUPABASE_URL;
@@ -24,16 +24,17 @@ export async function saveProfile(id, profile, exists) {
   else await data(await supabase.from('profiles').insert({ id, ...profile }));
   return getProfile(id);
 }
-export async function getPosts(roomId, userId, postId = null, options) {
-  return loadPosts(supabase, roomId, userId, postId, options);
+export function getFeedPage(roomId, options) {
+  return loadFeedPage(supabase, roomId, options);
+}
+export async function publishPost({ requestId, roomId, title, body, images }) {
+  return data(await supabase.rpc('publish_post', {
+    request_id: requestId, target_room: roomId, title, body, image_ids: images,
+  }));
 }
 export async function getRoomMemberships() {
   const rows = await data(await supabase.from('room_memberships').select('room_id'));
   return rows.map(row => row.room_id);
-}
-export async function getPostBookmarks(postIds) {
-  const rows = await data(await supabase.from('post_bookmarks').select('post_id').in('post_id', postIds));
-  return rows.map(row => row.post_id);
 }
 async function setPersonalItem(table, column, id, enabled) {
   if (!enabled) return data(await supabase.from(table).delete().eq(column, id));
@@ -42,8 +43,14 @@ async function setPersonalItem(table, column, id, enabled) {
 }
 export const setRoomMembership = (roomId, joined) => setPersonalItem('room_memberships', 'room_id', roomId, joined);
 export const setPostBookmark = (postId, saved) => setPersonalItem('post_bookmarks', 'post_id', postId, saved);
-export async function getReplies(postId) {
-  return data(await supabase.from('replies').select(`id,author_id,body,created_at,${authors}`).eq('post_id', postId).order('created_at').limit(100));
+export async function getReplies(postId, parentId, newestFirst, page) {
+  return data(await supabase.rpc('post_thread_with_badges', {
+    target_post: postId, parent_comment: parentId, newest_first: newestFirst, page_number: page,
+  }));
+}
+export async function editReply(id, body) {
+  const saved = await data(await supabase.from('replies').update({ body }).eq('id', id).select('id').maybeSingle());
+  if (!saved) throw new Error('Reply unavailable');
 }
 export async function getMessages(roomId) {
   const messages = await data(await supabase.from('messages').select(`id,author_id,body,created_at,${authors}`).eq('room_id', roomId).order('created_at', { ascending: false }).limit(100));
