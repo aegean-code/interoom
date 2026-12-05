@@ -8,7 +8,7 @@ export const roomHosts = {
   'culture-exchange': 'culture',
 };
 export const rootDomain = 'interoom.org';
-const standaloneViews = ['ambassadors', 'admin', 'members', 'verification', 'globe', 'campus', 'welcome'];
+const standaloneViews = ['ambassadors', 'admin', 'members', 'verification', 'globe', 'campus', 'welcome', 'guidelines', 'reporting', 'privacy-controls'];
 const countryViews = ['members', 'globe'];
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

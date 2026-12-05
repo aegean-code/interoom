@@ -141,10 +141,10 @@ function PlacePanel({ countries, placeData, country, city, schools, school, clus
         )}
       </>}
 
-    {(openCommunity || selected?.count > 0) && <div className="globe-panel-actions">
+    {(openCommunity || (!city && country?.count > 0)) && <div className="globe-panel-actions">
       {openCommunity && <button className="account" type="button" onClick={openCommunity}>Open Campus community <ArrowRight size={16} /></button>}
-      {selected?.count > 0 && <button className="primary" type="button" onClick={() => openMembers(country.code, city?.id, schoolFilter(school))}>
-        {school ? 'Browse students at this institution' : city ? 'Browse students in this city' : 'Browse students in this country'} <ArrowRight size={16} />
+      {!city && country?.count > 0 && <button className="primary" type="button" onClick={() => openMembers(country.code)}>
+        Browse students in this country <ArrowRight size={16} />
       </button>}
     </div>}
   </>;

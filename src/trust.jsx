@@ -9,8 +9,8 @@ import './trust.css';
 
 export const trustApi = createTrustApi(supabase);
 export function StudentBadge({ verification }) {
-  const school = Array.isArray(verification) ? verification[0]?.school : verification?.school;
-  return school ? <span className="student-badge" title={`Student affiliation at ${school} reviewed by Interoom admins`}><BadgeCheck size={14} aria-hidden="true" />Verified student<span className="sr-only"> at {school}, reviewed by Interoom admins</span></span> : null;
+  const badge = Array.isArray(verification) ? verification[0] : verification;
+  return badge ? <span className="student-badge" title="Student affiliation reviewed by Interoom admins"><BadgeCheck size={14} aria-hidden="true" />Verified student<span className="sr-only">, reviewed by Interoom admins</span></span> : null;
 }
 
 function useRefresh(load) {
@@ -106,10 +106,10 @@ export function ReviewCard({ kind, item, userId, api, onChanged, campus = false 
       <p className="trust-copy">{item.explanation}</p>
       {item.status === 'pending' && <p className="trust-hint">Confirm current school affiliation and international student eligibility through independently trusted evidence. A confirmed email establishes ownership of that address.</p>}
     </> : <>
-      {campus ? (item.hidden && <p>Content hidden</p>) : <p><strong>{item.kind === 'dm' ? 'Reported private message' : item.kind === 'message' ? 'Room chat message' : item.kind === 'reply' ? 'Reply' : 'Post'}</strong> · Reported by {item.reporter_name || 'Deleted member'}{item.hidden && ' · Content hidden'}</p>}
-      <p><strong>Reason: </strong>{item.reason}</p><blockquote className="trust-copy">{item.body_snapshot || 'Content was already unavailable when this report was imported.'}</blockquote>
+      {campus ? (item.hidden && <p>Content hidden</p>) : <p><strong>{item.kind === 'user' ? 'Reported member' : item.kind === 'dm' ? 'Reported private message' : item.kind === 'message' ? 'Room chat message' : item.kind === 'reply' ? 'Reply' : 'Post'}</strong> · Reported by {item.reporter_name || 'Deleted member'}{item.hidden && ' · Content hidden'}</p>}
+      <p><strong>Reason: </strong>{item.reason}</p>{item.kind !== 'user' && <blockquote className="trust-copy">{item.body_snapshot || 'Content was already unavailable when this report was imported.'}</blockquote>}
       {item.kind === 'dm' && <p className="trust-hint">Only the reported message is shown. Reviewing or dismissing records your decision; it does not delete the message or restrict an account.</p>}
-      {item.kind !== 'dm' && !item.content_available && <p>Original content has been deleted. The report snapshot remains available for review.</p>}
+      {item.kind !== 'dm' && item.kind !== 'user' && !item.content_available && <p>Original content has been deleted. The report snapshot remains available for review.</p>}
     </>}
     {item.review_note && <p><strong>Last review: </strong>{item.review_note}</p>}
     {item.history?.length > 0 && <details className="trust-history"><summary>Review history ({item.history.length})</summary><ol>{item.history.map(event => <li key={event.id}><strong>{labels[event.action] || event.action.replaceAll('_',' ')}</strong> · {new Date(event.created_at).toLocaleString()}<p>{event.note}</p></li>)}</ol></details>}

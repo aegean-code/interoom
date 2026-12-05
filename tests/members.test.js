@@ -192,10 +192,9 @@ test('globe counts and country results share member discovery permissions and no
   const counts = await globeCountries(71);
   const byCode = new Map(counts.map(entry => [entry.code, entry]));
   assert.deepEqual(byCode.get('US'), { code: 'US', label: 'United States', count: 3 });
-  assert.equal(byCode.get('CI').count, 2);
-  assert.equal(byCode.get('GB').count, 2);
-  assert.equal(byCode.get('KG').count, 2);
-  assert.equal(byCode.get('KR').count, 2);
+  for (const code of ['CI', 'GB', 'KG', 'KR']) {
+    assert.equal(byCode.get(code)?.count ?? 0, 0);
+  }
   assert.equal(byCode.has('CA'), false);
   assert.equal(counts.every(entry => Object.keys(entry).length === 3), true);
 
@@ -217,7 +216,8 @@ test('globe counts and country results share member discovery permissions and no
 
   await asUser(72, 'update public.profiles set country=$1 where id=$2', ['Canada', id(72)]);
   assert.equal((await countryDirectory(71, 'US')).total, 2);
-  assert.deepEqual((await globeCountries(71)).find(entry => entry.code === 'CA'), { code: 'CA', label: 'Canada', count: 1 });
+  assert.equal((await globeCountries(71)).find(entry => entry.code === 'CA'), undefined);
+  assert.equal((await countryDirectory(71, 'CA')).total, 1);
 });
 
 test('student globe RPCs require an eligible member and keep their lookup and peer data private', async () => {
@@ -305,36 +305,26 @@ test('country drill-down groups only discoverable shared cities and explicitly s
   await save(49, '', '', '', false);
 
   const places = await globePlaces(42, 'TR');
-  assert.deepEqual(places.map(({ id, count }) => [id, count]), [[istanbul, 5], [ankara, 1]]);
+  assert.deepEqual(places.map(({ id, count }) => [id, count]), [[istanbul, 5]]);
   assert.ok(Math.abs(places[0].coordinates[0] - 29) < 0.2);
   assert.ok(Math.abs(places[0].coordinates[1] - 41) < 0.2);
   assert.deepEqual(places[0].schools, [{ count: 3, label: 'Globe Academy' }]);
-  assert.deepEqual(places[1].schools, []);
   const campusCities = await globePlaces(42, 'KG');
   assert.ok(campusCities.length > 0 && campusCities.every(city => city.count === 0 && city.schools.length === 0));
 
-  const city = await globeDirectory(42, 'TR', istanbul);
-  assert.deepEqual(city.items.map(person => person.id), [id(43), id(44), id(45), id(51), id(52)]);
-  assert.deepEqual(city.place.country, { code: 'TR', label: 'Türkiye' });
-  assert.equal(city.place.city.id, istanbul);
-  assert.equal(city.items[0].verified_school, 'Globe Academy');
-  assert.equal(city.items[2].school, '');
-  assert.equal(city.items[2].verified_school, null);
+  const directoryByCountry = await countryDirectory(42, 'TR');
+  assert.deepEqual(await globeDirectory(42, 'TR', istanbul), directoryByCountry);
+  assert.deepEqual(await globeDirectory(42, 'TR', istanbul, 'gLoBe academy'), directoryByCountry);
   assert.equal((await globeDirectory(42, 'TR', istanbul, null, 'Hidden Academy')).total, 0);
-  assert.equal((await directory(42, 'Hidden Academy')).items[0].verified_school, 'Hidden Academy');
-
-  const school = await globeDirectory(42, 'TR', istanbul, 'gLoBe academy');
-  assert.deepEqual(school.items.map(person => person.id), [id(43), id(44), id(52)]);
+  assert.equal((await directory(42, 'Hidden Academy')).total, 0);
+  assert.equal((await countryDirectory(42, 'TR', '@friend_43')).items[0].verified_school, 'verified');
+  assert.ok(directoryByCountry.items.every(item => item.school === ''));
   assert.equal((await globeDirectory(42, 'TR', istanbul, 'Globe Academy', '@friend_44')).total, 1);
-  assert.equal((await globeDirectory(42, 'TR', istanbul, 'Hidden Academy')).total, 0);
-  await invalid(() => globeDirectory(42, 'KG', istanbul));
-  await invalid(() => globeDirectory(42, 'TR', istanbul, ' '));
 
   await asUser(43, "update public.profiles set school='New School' where id=auth.uid()");
   assert.equal((await globePlaces(42, 'TR'))[0].count, 5);
   assert.deepEqual((await globePlaces(42, 'TR'))[0].schools, []);
-  assert.equal((await globeDirectory(42, 'TR', istanbul, 'Globe Academy')).total, 0);
-  assert.equal((await globeDirectory(42, 'TR', istanbul, 'New School')).total, 0);
+  assert.deepEqual(await globeDirectory(42, 'TR', istanbul, 'New School'), await countryDirectory(42, 'TR'));
 });
 
 test('city and school RPCs require eligible profiles and deny direct table access', async () => {

@@ -53,7 +53,10 @@ after(() => db.close());
 
 test('the snapshot exempts legacy Auth identities and preserves existing profiles and content', async () => {
   for (const n of [1, 2]) assert.deepEqual(await status(n), { required: false, complete: true, institution: null });
-  assert.deepEqual(await as(1, 'select name,country,school from public.profiles'), [{ name: 'Legacy User', country: '', school: '' }]);
+  assert.deepEqual(await as(1, 'select name,country from public.profiles'), [{ name: 'Legacy User', country: '' }]);
+  assert.equal(await rpc(1, 'select public.own_profile_school() as value'), '');
+  await denied(() => as(1, 'select school from public.profiles'));
+  await denied(() => as(null, 'select public.own_profile_school()'));
   assert.deepEqual(await as(1, 'select body from public.posts'), [{ body: 'Legacy content' }]);
   await as(1, "update public.profiles set school='Optional school',country='Kyrgyzstan' where id=auth.uid()");
   await db.query('update auth.users set email_confirmed_at=now() where id=$1', [user(2)]);
@@ -90,7 +93,7 @@ test('listed entries are searchable, missing entries are reviewed privately, and
   assert.equal((await status(3)).institution.id, listed.id);
   assert.equal((await status(3)).institution.share_campus, true);
   assert.ok(await rpc(3, 'select interoom_private.dm_is_member() as value'));
-  assert.deepEqual(await as(3, 'select * from public.student_verifications where user_id=auth.uid()'), []);
+  assert.deepEqual(await as(3, 'select user_id from public.student_verifications where user_id=auth.uid()'), []);
   await as(3, "insert into public.posts(room_id,body) values('general','Can participate')");
   await denied(() => as(3, "update public.profiles set school='' where id=auth.uid()"));
 
@@ -107,7 +110,7 @@ test('listed entries are searchable, missing entries are reviewed privately, and
   assert.equal((await db.query('select count(*)::int as n from public.profiles where id=$1',[user(4)])).rows[0].n, 1);
 });
 
-test('verified campus dots retain their coordinates without private counts or directory access below the threshold', async () => {
+test('verified campus dots retain their coordinates with thresholded aggregates and no city or school member lookup', async () => {
   const [campus] = await as(null, "select * from public.search_institutions('KG','Bishkek International School')");
   const [nearby] = await as(null, "select * from public.search_institutions('KG','American University')");
   await save(3, { id: campus.id, share: false });
@@ -128,20 +131,27 @@ test('verified campus dots retain their coordinates without private counts or di
   assert.deepEqual(bishkek.campuses.map(({id, count}) => [id, count]), [[nearby.id, null], [campus.id, 3]]);
   assert.deepEqual(bishkek.campuses[0].coordinates, [74.627372, 42.811154]);
   assert.ok(!JSON.stringify(bishkek.campuses).includes('Pending Local University'));
-  const publicGroup = await directory(campus.id);
-  assert.equal(publicGroup.total, 3);
-  assert.deepEqual(publicGroup.place.campus, { name: campus.name, label: '' });
-  assert.equal((await directory(nearby.id)).total, 0);
-  assert.equal((await directory(null)).items.filter(item => item.school).length, 3);
+  const byCountry = () => rpc(1, "select public.social_country_directory('KG') as value");
+  assert.deepEqual(await directory(campus.id), await byCountry());
+  assert.deepEqual(await directory(nearby.id), await byCountry());
+  assert.deepEqual(await directory(null), await byCountry());
+  assert.ok((await byCountry()).items.every(item => item.school === ''));
+  assert.equal((await rpc(1, "select public.social_country_directory('KG','Pending Local University') as value")).total, 0);
+  assert.equal(await rpc(3, 'select public.own_profile_school() as value'), campus.name);
+  await denied(() => as(1, 'select school from public.profiles where id=$1', [user(3)]));
+  await db.query('insert into public.student_verifications(user_id, school) values($1,$2)', [user(3), campus.name]);
+  await denied(() => as(1, 'select school from public.student_verifications'));
+  assert.deepEqual(await as(1, 'select user_id from public.student_verifications'), [{ user_id: user(3) }]);
+  assert.equal((await byCountry()).items.find(item => item.id === user(3))?.verified_school, 'verified');
   await as(6, "select public.social_save_profile('','','',false,true)");
   assert.equal((await places())[0].schools.length, 0);
   assert.deepEqual((await places())[0].campuses.map(item => item.count), [null, null]);
-  assert.equal((await directory(campus.id)).total, 0);
+  assert.deepEqual(await directory(campus.id), await byCountry());
   await as(6, "select public.social_save_profile('','','',true,true)");
   await as(7, 'select public.dm_set_block($1,true)', [user(1)]);
   assert.equal((await places())[0].schools.length, 0);
   assert.deepEqual((await places())[0].campuses.map(item => item.count), [null, null]);
-  assert.equal((await directory(campus.id)).total, 0);
+  assert.deepEqual(await directory(campus.id), await byCountry());
 });
 
 test('countries and cities with public campuses are browsable without participating students', async () => {
@@ -181,4 +191,42 @@ test('only admins can review locations and stale or invalid coordinate updates f
   const [reviewed] = await rpc(1, "select public.campus_admin_list('Bishkek International School',false,0) as value");
   assert.equal(reviewed.location_version, real.location_version + 1);
   assert.equal(reviewed.location_source, real.location_source);
+});
+
+test('member reports are private, deduplicated and reviewable without an account action', async () => {
+  const report = (author, target) => as(author, "insert into public.reports(target_kind,target_id,reason) values('user',$1,'Impersonation concern')", [user(target)]);
+  await denied(() => report(1, 1));
+  await denied(() => report(1, 999));
+  await report(1, 3);
+  await assert.rejects(() => report(1, 3), { code: '23505' });
+  await denied(() => as(3, 'select * from public.reports'));
+  await denied(() => as(3, "select public.trust_admin_queue('report','pending',0)"));
+
+  const [institution] = await as(null, "select * from public.search_institutions('KG','Bishkek International School')");
+  await save(5, { id: institution.id });
+  await db.query('insert into interoom_private.admins(user_id) values($1)', [user(5)]);
+  const { items } = await rpc(5, "select public.trust_admin_queue('report','pending',0) as value");
+  const item = items.find(report => report.kind === 'user');
+  assert.equal(item.author_id, user(3));
+  assert.equal(item.reporter_id, user(1));
+  assert.equal(item.body_snapshot, null);
+  const review = action => as(5, "select public.trust_review_report($1,$2,$3,'Reviewed member report')", [item.id, item.version, action]);
+  await invalid(() => review('hide'));
+  await review('resolve');
+  assert.equal((await rpc(5, "select public.trust_admin_queue('report','resolved',0) as value")).total, 1);
+});
+
+test('hidden profiles stay out of direct queries and message search until they publish visible content', async () => {
+  await db.query("insert into public.student_verifications(user_id, school) values($1,'Local test school')", [user(6)]);
+  await as(1, "select public.social_friend_action($1,'request')", [user(6)]);
+  await as(6, "select public.social_friend_action($1,'accept')", [user(1)]);
+  await as(6, "select public.social_save_profile('','','',false,true)");
+  assert.deepEqual(await as(1, 'select id from public.profiles where id=$1', [user(6)]), []);
+  assert.deepEqual(await as(1, 'select user_id from public.student_verifications where user_id=$1', [user(6)]), []);
+  assert.ok(!(await rpc(1, 'select public.dm_search_members($1) as value', ['Local Member'])).some(item => item.id === user(6)));
+  assert.deepEqual(await as(6, 'select id from public.profiles where id=auth.uid()'), [{ id: user(6) }]);
+  await as(1, "insert into public.reports(target_kind,target_id,reason) values('user',$1,'Concern about a friend')", [user(6)]);
+  await as(6, "insert into public.posts(room_id,body) values('general','Visible attribution test')");
+  assert.deepEqual(await as(1, 'select id from public.profiles where id=$1', [user(6)]), [{ id: user(6) }]);
+  assert.ok(!(await rpc(1, 'select public.dm_search_members($1) as value', ['Local Member'])).some(item => item.id === user(6)));
 });

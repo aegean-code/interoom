@@ -85,10 +85,11 @@ test('only another admin can approve and badges propagate without exposing revie
   await denies(()=>review(7,rid));await stale(()=>review(1,rid,'approve',2));
   await review(1,rid);
   const own=await status(7); assert.equal(own.badge.school,'Local School');assert.equal(own.request.status,'approved');
-  const publicBadge=(await as(8,'select * from public.student_verifications where user_id=$1',[id(7)]))[0];
-  assert.deepEqual(Object.keys(publicBadge).sort(),['school','user_id','verified_at']);
+  const publicBadge=(await as(8,'select user_id from public.student_verifications where user_id=$1',[id(7)]))[0];
+  assert.deepEqual(publicBadge, { user_id: id(7) });
+  await denies(() => as(8, 'select school from public.student_verifications where user_id=$1', [id(7)]));
   const directory=await rpc(8,'select public.social_directory($1) as value',['Test student 7']);
-  assert.equal(directory.items[0].verified_school,'Local School');
+  assert.equal(directory.items[0].verified_school,'verified');
   assert.ok(!JSON.stringify(directory).includes('Local test review'));
   await invalid(()=>review(1,rid,'reject',2));await invalid(()=>request(7));
   const adminRequest=await request(1);await denies(()=>review(1,adminRequest));await review(2,adminRequest);

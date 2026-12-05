@@ -164,8 +164,8 @@ export function RegistrationFields({ value, onChange, search, disabled }) {
       <button type="button" className="text-button" onClick={() => onChange({ ...value, submitted: null })}>Search the institution list</button>
     </>}
     <label className="registration-share"><input type="checkbox" checked={shareCampus} onChange={e => onChange({ ...value, shareCampus: e.target.checked })} />
-      Share my campus on the Student Globe
+      Include my campus in group counts on the Student Globe
     </label>
-    <small>Your school and country appear on your discoverable profile. Campus sharing also follows your discoverability setting.</small>
+    <small>Interoom uses your institution for campus access and student verification. Other members can see your country. Campus counts also follow your discoverability setting.</small>
   </fieldset>;
 }

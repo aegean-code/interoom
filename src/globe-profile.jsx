@@ -87,7 +87,7 @@ function GlobeProfileEditor({ api, profile, campus, editBasic }) {
   </>;
 
   return <form className="dialog-form globe-profile-form" onSubmit={save}>
-    <p>If member discovery is on, other members can find you by the city you choose. Your country and school come from your profile.</p>
+    <p>If member discovery is on, your selected city can contribute to group counts on the globe. Your country and school come from your profile.</p>
     <label htmlFor={searchId}>Search cities in {saved.country.label}
       <input id={searchId} ref={searchInput} type="search" value={query} maxLength={80} disabled={pending}
         onChange={event => setQuery(event.target.value)}
@@ -113,7 +113,7 @@ function GlobeProfileEditor({ api, profile, campus, editBasic }) {
       <button type="button" className="text-button" disabled={pending} onClick={editBasic}>Edit campus sharing</button>
     </div> : school ? <label className="globe-school-setting">
       <input type="checkbox" checked={shareSchool} disabled={pending || !city} onChange={event => { setShareSchool(event.target.checked); setNotice(''); }} />
-      <span>Show my school on the Student Globe <small>{city ? school : 'Choose a city to make this option available.'}</small></span>
+      <span>Include my school in group counts on the Student Globe <small>{city ? school : 'Choose a city to make this option available.'}</small></span>
     </label> : <p className="globe-profile-status">Add a school to your profile to share it on the globe.</p>}
     {error && <p className="error" role="alert">{error}</p>}
     {notice && <p className="globe-profile-status" role="status">{notice}</p>}

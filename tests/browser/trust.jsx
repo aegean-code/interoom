@@ -45,7 +45,7 @@ const apis=ids.map(user=>createTrustApi({rpc:async(name,args={})=>{
 }}));
 function Community() {
   const [posts,setPosts]=useState(null),[badge,setBadge]=useState(null);
-  async function refresh() { setPosts((await run(ids[0],'select body from public.posts')).rows);setBadge((await run(ids[0],'select school from public.student_verifications where user_id=$1',[ids[1]])).rows[0]); }
+  async function refresh() { setPosts((await run(ids[0],'select body from public.posts')).rows);setBadge((await run(ids[0],'select user_id from public.student_verifications where user_id=$1',[ids[1]])).rows[0]); }
   useEffect(()=>{refresh();},[]);
   return <section><h1>Local community</h1><StudentBadge verification={badge}/><button className="account" onClick={refresh}>Refresh community</button>{posts?.map((p,i)=><p key={i}>{p.body}</p>)}{posts?.length===0&&<p>No visible posts.</p>}</section>;
 }
