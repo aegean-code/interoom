@@ -5,11 +5,11 @@ import {
   Mail, Menu, MessageCircle, Pause, Pin, Play, Plus, School, Search, Send, Trash2, Users, X,
 } from 'lucide-react';
 import {
-  addEntry, deleteEntry, getAdminStatus, getMessages, getPostBookmarks, getPosts, getProfile,
+  addEntry, deleteEntry, findPosts, getAdminStatus, getMessages, getPostBookmarks, getPosts, getProfile,
   getRegistrationStatus, getReplies, getRoomMemberships, reportEntry, saveOptionalRegistration,
   saveProfile, saveRegistration, searchInstitutions, setPostBookmark, setReaction, setRoomMembership, supabase,
 } from './community';
-import { savedPostsPageSize } from './posts';
+import { savedPostsPageSize, searchPostsPageSize } from './posts';
 import { roomById, rooms } from './rooms';
 import { campusIdFromRoom, currentRoute, roomUrl } from './routing';
 import { Status, useAction, useResource } from './async-ui';
@@ -335,6 +335,7 @@ function Post({ post, refresh, onRoom, campus, initiallyExpanded = false, canSav
         {campus ? (post.campus_pinned_at && <span className="campus-pinned-label"><Pin size={14} aria-hidden="true" /> Announcement</span>)
           : <button className="room-tag" onClick={() => onRoom(post.room_id)}><Hash size={14} />{roomById[post.room_id]?.name ?? 'Campus'}</button>}
       </div>
+      {post.title && <h3 className="post-title">{post.title}</h3>}
       <p className="post-body">{post.body}</p>
       <div className="post-actions">
         <button className={post.liked ? 'liked' : ''} aria-pressed={post.liked} aria-label={post.liked ? 'Remove like' : 'Like post'} disabled={pending} onClick={() => {
@@ -358,47 +359,77 @@ function Post({ post, refresh, onRoom, campus, initiallyExpanded = false, canSav
   );
 }
 
-function Feed({ roomId, query, member, onRoom, postId, markRoomRead, filter, memberships, canSave, campus, ...actions }) {
+function Feed({ roomId, member, onRoom, postId, markRoomRead, filter = 'recent', memberships, canSave, campus, ...actions }) {
   const [page, setPage] = useState(0);
+  const [query, setQuery] = useState('');
+  const [term, setTerm] = useState('');
+  const [searchRoom, setSearchRoom] = useState('');
+  const [searchSort, setSearchSort] = useState('relevance');
+  const searching = Boolean(term && !postId);
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setTerm(query.trim());
+      setPage(0);
+    }, query.trim() ? 300 : 0);
+    return () => clearTimeout(timer);
+  }, [query]);
   const savedFeed = filter === 'saved';
   const joinedFeed = filter === 'joined';
   const joinedRooms = joinedFeed ? memberships.items : undefined;
   const campusFeed = Boolean(campus);
   const publicRoomsOnly = !roomId && !postId && filter === 'recent';
-  const load = useCallback(() => member && (!joinedFeed || joinedRooms) ? getPosts(roomId, actions.userId, postId, {
-    joinedRooms, savedPage: savedFeed ? page : undefined, campus: campusFeed, publicRoomsOnly,
-  }) : Promise.resolve([]), [member, roomId, actions.userId, postId, joinedFeed, joinedRooms, savedFeed, page, campusFeed, publicRoomsOnly]);
+  const load = useCallback(() => {
+    if (!member || (joinedFeed && !joinedRooms)) return Promise.resolve([]);
+    if (searching) return findPosts(roomId || searchRoom || null, actions.userId, { term, filter, sort: searchSort, page });
+    return getPosts(roomId, actions.userId, postId, {
+      joinedRooms, savedPage: savedFeed ? page : undefined, campus: campusFeed, publicRoomsOnly,
+    });
+  }, [member, roomId, actions.userId, postId, joinedFeed, joinedRooms, savedFeed, page, campusFeed, publicRoomsOnly,
+    searching, searchRoom, term, filter, searchSort]);
   const resource = useResource(load);
   const bookmarkIds = useMemo(() => canSave && !savedFeed ? resource.items?.map(post => post.id) : null, [canSave, savedFeed, resource.items]);
   const loadBookmarks = useCallback(() => bookmarkIds?.length ? getPostBookmarks(bookmarkIds) : Promise.resolve([]), [bookmarkIds]);
   const bookmarks = useResource(loadBookmarks);
   useRoomReadMarker(!query && !postId && !campusFeed ? roomId : null, 'posts', resource.error ? null : resource.items?.[0]?.id, markRoomRead);
-  const term = query.trim().toLowerCase();
-  const items = savedFeed ? resource.items?.slice(0, savedPostsPageSize) : resource.items;
-  const posts = items?.filter(post => [post.body, post.profile?.name, roomById[post.room_id]?.name]
-    .some(value => value?.toLowerCase().includes(term)));
+  const pageSize = searching ? searchPostsPageSize : savedFeed ? savedPostsPageSize : null;
+  const posts = pageSize ? resource.items?.slice(0, pageSize) : resource.items;
 
   if (!member) return <div className="signin-state"><h3>Join the conversation</h3><p>Sign in to read posts, ask a question, or share something with other students.</p><button className="primary" onClick={actions.requireProfile}>Sign in or create an account <ArrowRight size={15} /></button></div>;
 
   if (joinedFeed && (memberships.error || !joinedRooms)) return <Status resource={memberships} />;
   const emptyMessage = postId ? 'This post is no longer available.'
-    : term ? 'No matching posts.'
+    : term ? 'No posts match your search. Try a shorter word or a different room.'
     : savedFeed ? (page ? 'No saved posts on this page.' : 'No saved posts yet.')
     : joinedFeed ? (joinedRooms.length ? 'No posts in your joined rooms yet.' : 'Join a room to see its posts here.')
     : 'No posts in this room yet.';
 
   return (
     <div className="feed">
+      {!postId && <div className="post-search" role="search" aria-label="Post search">
+        <label className="post-search-input"><Search size={17} aria-hidden="true" />
+          <input type="search" aria-label="Search posts" placeholder="Search posts" maxLength={120} value={query} onChange={event => setQuery(event.target.value)} />
+        </label>
+        {query.trim() && <>
+          {!roomId && <select aria-label="Search room" value={searchRoom} onChange={event => { setSearchRoom(event.target.value); setPage(0); }}>
+            <option value="">All rooms</option>
+            {rooms.map(room => <option key={room.id} value={room.id}>{room.name}</option>)}
+          </select>}
+          <select aria-label="Sort search results" value={searchSort} onChange={event => { setSearchSort(event.target.value); setPage(0); }}>
+            <option value="relevance">Relevance</option>
+            <option value="latest">Recency</option>
+          </select>
+        </>}
+      </div>}
       <Status resource={resource} />
       {bookmarks.error && <p className="error" role="status">Couldn’t load your saved posts. <button className="text-button" onClick={bookmarks.refresh}>Try again</button></p>}
       {postId && <button className="text-button" onClick={() => onRoom(roomId, 'posts')}>All posts in this room</button>}
       {posts?.length === 0 && <p className="state">{emptyMessage}</p>}
       {posts?.map(post => <Post key={post.id} post={post} refresh={resource.refresh} onRoom={onRoom} campus={campus} initiallyExpanded={Boolean(postId)}
         canSave={canSave} saved={savedFeed ? true : bookmarks.items?.includes(post.id)} refreshBookmarks={savedFeed ? resource.refresh : bookmarks.refresh} {...actions} />)}
-      {savedFeed && (page > 0 || resource.items?.length > savedPostsPageSize) && <nav className="pagination" aria-label="Saved posts pages">
+      {pageSize && (page > 0 || resource.items?.length > pageSize) && <nav className="pagination" aria-label="Post pages">
         <button className="text-button" disabled={page === 0} onClick={() => setPage(value => value - 1)}>Previous</button>
         <span>Page {page + 1}</span>
-        <button className="text-button" disabled={!(resource.items?.length > savedPostsPageSize)} onClick={() => setPage(value => value + 1)}>Next</button>
+        <button className="text-button" disabled={!(resource.items?.length > pageSize)} onClick={() => setPage(value => value + 1)}>Next</button>
       </nav>}
     </div>
   );
@@ -493,7 +524,6 @@ function App() {
   const [recovery, setRecovery] = useState(false);
   const [authMode, setAuthMode] = useState('login');
   const [authNotice, setAuthNotice] = useState('');
-  const [query, setQuery] = useState('');
   const [mobile, setMobile] = useState(false);
   const mobileMenu = useRef(null);
   const closeMenu = useRef(null);
@@ -613,7 +643,6 @@ function App() {
     window.history.pushState(null, '', destination.href);
     setRoute({ ...currentRoute(destination), roomId: nextRoom, view: nextView });
     setFeedPreference(null);
-    setQuery('');
     setMobile(false);
     if (['globe', 'campus', 'welcome'].includes(nextView) || nextCountry || place?.editProfile || place?.editDetails || place?.showRecommendations) window.scrollTo(0, 0);
   }
@@ -724,13 +753,6 @@ function App() {
         <header className="topbar">
           <button className="icon-button mobile-menu" ref={mobileMenu} aria-label="Open navigation" aria-expanded={mobile} aria-controls="community-navigation" onClick={() => setMobile(!mobile)}><Menu size={23} /></button>
           <span className="topbar-label">The student community</span>
-          {!specialView && <label className="search">
-            <Search size={17} />
-            <input type="search" aria-label="Search recent posts" placeholder="Search recent posts" value={query} onChange={event => {
-              setQuery(event.target.value);
-              if (view === 'chat') { const url = roomUrl(roomId, 'posts', window.location, false); history.replaceState(null, '', url); setRoute({ roomId, view: 'posts' }); }
-            }} />
-          </label>}
           {admin && <span className="admin-label">Admin</span>}
           {member && <button className="icon-button" aria-label={`Messages${inbox.unread_count ? `, ${inbox.unread_count} unread` : ''}`} onClick={() => navigate(null, 'messages')}><MessageCircle size={20} /><UnreadBadge count={inbox.unread_count} /></button>}
           {canMessage && <NotificationBell key={userId} notifications={notifications} onOpen={item => item.kind.startsWith('friend_') ? navigate(null, 'members') : item.kind === 'dm' ? navigate(null, 'messages', item.conversation_id) : navigate(item.room_id, 'posts', null, item.post_id)} />}
@@ -753,7 +775,7 @@ function App() {
                 eligible={canMessage} signIn={requireProfile} editProfile={requireProfile} onOpen={openCampus} onBack={() => openCampus(null)}
                 userId={userId} admin={admin} notice={notice} renderDiscussion={(campus, feedVersion) => <section aria-label="Campus discussions">
                   <div className="campus-discussion-header"><h2>Discussions</h2><button className="primary" onClick={() => setModal({ campus })}><Plus size={17} /> New post</button></div>
-                  <Feed key={`${campus.room_id}:${revision}:${feedVersion}`} campus={campus} roomId={campus.room_id} query="" member canSave onRoom={navigate} {...actions} />
+                  <Feed key={`${campus.room_id}:${revision}:${feedVersion}`} campus={campus} roomId={campus.room_id} member canSave onRoom={navigate} {...actions} />
                 </section>} />
             ) : view === 'welcome' ? canMessage ? (
               <GettingStarted key={userId} userId={userId} profile={profile} institutionId={registration?.institution?.id}
@@ -801,7 +823,7 @@ function App() {
               {view === 'chat' ? (
                 <Chat key={roomId} roomId={roomId} member={member} markRoomRead={notifications.readRoom} {...actions} />
               ) : (
-                <Feed key={`${userId}:${roomId}:${revision}:${postId}:${filter}`} roomId={roomId} query={query} postId={postId} member={member} filter={filter} memberships={memberships} canSave={canMessage} onRoom={navigate} markRoomRead={notifications.readRoom} {...actions} />
+                <Feed key={`${userId}:${roomId}:${revision}:${postId}:${filter}`} roomId={roomId} postId={postId} member={member} filter={filter} memberships={memberships} canSave={canMessage} onRoom={navigate} markRoomRead={notifications.readRoom} {...actions} />
               )}
             </section>
 

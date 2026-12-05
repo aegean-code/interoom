@@ -261,3 +261,11 @@ Audited main at `ac66821`, the public deployment and the hosted Supabase permiss
 - All 16 test files passed. The focused registration suite passed after the final report-policy update. Production build and diff checks passed. The local desktop and mobile Chromium smoke tests and targeted axe scans passed. The production dependency audit reported zero advisories.
 
 The changes are prepared for review on `audit/privacy-safety-review`. The staged rollout is pending. Apply `20261205123145_own_profile_school.sql` and `20261205123342_report_member_profiles.sql` first, deploy the compatible frontend, then apply `20261205123941_enforce_student_privacy.sql` and verify the hosted flows with controlled accounts. Operator identity and contact information, age/market policy, rights and retention procedures, and supplier configuration remain open.
+
+## Posts update — search
+
+Based on main at `a2864aa`. The existing feed now sends title, body, and reply searches to PostgreSQL. Search supports case-insensitive word prefixes, a room filter, relevance and recency, and pagination. The public feed excludes Campus by default. Joined, Saved, and Campus search all use the current viewer's row policies. Blocks apply in both directions to feed posts, replies, and reactions.
+
+Files include `src/main.jsx`, `src/posts.js`, `src/community.js`, `src/style.css`, and `tests/campus.test.js`. Migration `20261205180046_post_search.sql` adds optional titles, partial GIN indexes, and an invoker-only search RPC. Existing posts keep their bodies and can have no title.
+
+The focused Campus/search suite and Vite production build passed. Hosted policies were checked read-only. This batch is committed locally and awaits rollout with the remaining Posts work. Next is server-side feed sorting.

@@ -120,7 +120,9 @@ test('campus membership directories respect discovery and blocks, and leaving pr
   await assert.rejects(() => members(9), denied);
   await as(2, 'delete from public.room_memberships where room_id=$1', [room]);
   assert.deepEqual(await selectPosts(2), []);
-  assert.equal((await selectPosts(4)).length, 1);
+  assert.deepEqual(await selectPosts(4), [], 'blocked authors stay out of Campus feeds');
+  assert.equal((await selectPosts(5)).length, 1);
+  await as(2, 'select public.dm_set_block($1,false)', [id(4)]);
   await join(2);
   assert.equal((await selectPosts(2)).length, 1);
 });
@@ -165,4 +167,31 @@ test('changing the linked institution revokes existing private access and cannot
   assert.deepEqual(await selectPosts(3), []);
   assert.equal((await directory(3)).find(item => item.room_id === room).application_status, 'revoked');
   assert.equal((await db.query('select body from public.posts where id=$1', [post.id])).rows[0].body, 'Private discussion @campus_member_9');
+});
+
+test('indexed post search ranks titles, matches reply prefixes and respects all room boundaries', async () => {
+  const search = (n, term, target = null, scope = 'recent', sort = 'relevance') =>
+    rpc(n, 'select public.search_post_ids($1,$2,$3,$4) as value', [term, target, scope, sort]);
+  const [title] = await as(2, "insert into public.posts(room_id,title,body) values('general','Calculus','Exam preparation') returning id");
+  const [reply] = await as(9, "insert into public.posts(room_id,body) values('study-lounge','Exam preparation') returning id");
+  await as(9, "insert into public.replies(post_id,body) values($1,'Calculus exercises')", [reply.id]);
+  assert.deepEqual(await search(9, 'CaLC'), [title.id, reply.id]);
+  assert.deepEqual(await search(9, 'calc', null, 'recent', 'latest'), [reply.id, title.id]);
+  assert.deepEqual(await search(9, 'calc', 'study-lounge'), [reply.id]);
+  assert.deepEqual(await search(9, '%_'), []);
+  assert.deepEqual(await search(9, 'calc', null, 'saved'), []);
+  await as(9, 'insert into public.post_bookmarks(post_id) values($1)', [title.id]);
+  assert.deepEqual(await search(9, 'calc', null, 'saved'), [title.id]);
+  await as(2, 'select public.dm_set_block($1,true)', [id(9)]);
+  assert.deepEqual(await search(9, 'calc'), [reply.id]);
+  assert.deepEqual(await search(2, 'calc'), [title.id]);
+  await as(2, 'select public.dm_set_block($1,false)', [id(9)]);
+  await db.query('update public.replies set moderated=true where post_id=$1', [reply.id]);
+  assert.deepEqual(await search(9, 'calc'), [title.id]);
+  assert.deepEqual(await search(9, 'private', room), []);
+  assert.deepEqual(await search(3, 'private', room), [], 'revoked membership');
+  assert.deepEqual(await search(2, 'private', room), [post.id]);
+  assert.deepEqual(await search(2, 'private'), [], 'Campus stays out of the public feed');
+  assert.deepEqual(await search(2, 'private', null, 'joined'), [post.id]);
+  await assert.rejects(() => as(null, "select public.search_post_ids('private')", [], 'anon'), denied);
 });

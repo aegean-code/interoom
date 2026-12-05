@@ -1,10 +1,22 @@
 // Reactions also connect posts to profiles. Select the author foreign key
 // explicitly so PostgREST does not confuse authors with people who reacted.
-const feedFields = 'id,room_id,author_id,body,created_at,profile:profiles!posts_author_id_fkey(name,avatar_path,country,ambassadors(school),student_verifications(user_id)),replies(count),reactions(count)';
+const feedFields = 'id,room_id,author_id,title,body,created_at,profile:profiles!posts_author_id_fkey(name,avatar_path,country,ambassadors(school),student_verifications(user_id)),replies(count),reactions(count)';
 
 export const savedPostsPageSize = 60;
+export const searchPostsPageSize = 30;
 
-export async function loadPosts(client, roomId, userId, postId = null, { joinedRooms, savedPage, campus, publicRoomsOnly } = {}) {
+export async function searchPosts(client, roomId, userId, { term, filter, sort, page }) {
+  const { data: ids, error } = await client.rpc('search_post_ids', {
+    search_text: term, filter_room: roomId, scope: filter, sort_order: sort, page_number: page,
+  });
+  if (error) throw error;
+  if (!ids.length) return [];
+  const posts = await loadPosts(client, roomId, userId, null, { ids });
+  const byId = new Map(posts.map(post => [post.id, post]));
+  return ids.map(id => byId.get(id)).filter(Boolean);
+}
+
+export async function loadPosts(client, roomId, userId, postId = null, { joinedRooms, savedPage, campus, publicRoomsOnly, ids } = {}) {
   if (joinedRooms?.length === 0) return [];
   const saved = savedPage !== undefined;
   const fields = saved ? `${feedFields},bookmark:post_bookmarks!inner(post_id)` : campus ? `${feedFields},campus_pinned_at` : feedFields;
@@ -17,6 +29,7 @@ export async function loadPosts(client, roomId, userId, postId = null, { joinedR
   } else {
     query = query.limit(60);
   }
+  if (ids) query = query.in('id', ids);
   if (joinedRooms) query = query.in('room_id', joinedRooms);
   if (publicRoomsOnly) query = query.not('room_id', 'like', 'campus-%');
   if (roomId) query = query.eq('room_id', roomId);
