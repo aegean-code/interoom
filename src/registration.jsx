@@ -2,7 +2,7 @@ import React, { useEffect, useId, useRef, useState } from 'react';
 import isoCodes from 'i18n-iso-countries/codes.json';
 
 const regions = new Intl.DisplayNames(['en'], { type: 'region' });
-const countryOptions = isoCodes.map(([id]) => ({ id, label: regions.of(id) }))
+export const countryOptions = isoCodes.map(([id]) => ({ id, label: regions.of(id) }))
   .sort((a, b) => a.label.localeCompare(b.label));
 const emptySubmission = { name: '', kind: 'school', city: '', campus: '' };
 const invalidNames = new Set(['na', 'none', 'null', 'unknown', 'notspecified', 'notapplicable', 'noschool',

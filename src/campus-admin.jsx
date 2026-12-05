@@ -1,8 +1,10 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Status, useAction, useResource } from './async-ui';
 import { campusApi } from './campus-api';
 import { supabase } from './community';
 import { trustError } from './trust-api';
+import { countryOptions } from './registration';
+import { parseInstitutionCsv } from './institution-csv';
 
 const countryNames = new Intl.DisplayNames(['en'], { type: 'region' });
 async function request(name, args) {
@@ -11,83 +13,121 @@ async function request(name, args) {
   return result.data;
 }
 
-function CampusReview({ campus, onSaved }) {
-  const [decision, setDecision] = useState(campus.location_verified_at ? 'verify' : '');
-  const [citySearch, setCitySearch] = useState(campus.city_label || campus.city);
-  const [city, setCity] = useState(campus.city_id ? { id: campus.city_id, label: campus.city_label, region: campus.city_region } : null);
-  const [cities, setCities] = useState([]);
-  const [cityError, setCityError] = useState(false);
-  const [latitude, setLatitude] = useState(campus.latitude ?? '');
-  const [longitude, setLongitude] = useState(campus.longitude ?? '');
-  const [source, setSource] = useState(campus.location_source ?? '');
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState('');
-  const busy = useRef(false);
+function institutionError(error) {
+  if (['22023', '23505'].includes(error?.code)) return error.code === '23505'
+    ? 'An institution with this name, type, country, city, and campus already exists.' : error.message;
+  return trustError(error);
+}
+
+function InstitutionForm({ campus, onSaved, onCancel }) {
+  const [fields, setFields] = useState(() => ({
+    name: campus?.name ?? '', kind: campus?.kind ?? 'school', country_code: campus?.country_code ?? '',
+    city: campus?.city ?? '', campus: campus?.campus ?? '',
+    latitude: campus?.latitude ?? campus?.proposed_latitude ?? '',
+    longitude: campus?.longitude ?? campus?.proposed_longitude ?? '',
+    source_url: campus?.location_source ?? campus?.proposed_source ?? '',
+  }));
+  const [decision, setDecision] = useState(campus?.location_verified_at ? 'verify' : campus?.listed ? 'list' : 'pending');
+  const [reviewed, setReviewed] = useState(false);
+  const [cityId, setCityId] = useState(campus?.city_id ?? '');
+  const { run, pending, error } = useAction();
   const verifying = decision === 'verify';
+  const load = useCallback(() => verifying && fields.country_code && fields.city.trim().length >= 2
+    ? request('campus_admin_cities', { country: fields.country_code, search_text: fields.city.trim() }) : Promise.resolve([]),
+  [verifying, fields.country_code, fields.city]);
+  const cities = useResource(load);
+  const field = key => event => {
+    setFields(previous => ({ ...previous, [key]: event.target.value }));
+    setReviewed(false);
+    if (key === 'city' || key === 'country_code') setCityId('');
+  };
 
-  useEffect(() => {
-    if (!verifying) return;
-    let active = true;
-    const timer = setTimeout(() => {
-      setCityError(false);
-      request('campus_admin_cities', { country: campus.country_code, search_text: citySearch.trim() })
-        .then(items => { if (active) setCities(items); })
-        .catch(() => { if (active) { setCities([]); setCityError(true); } });
-    }, 180);
-    return () => { active = false; clearTimeout(timer); };
-  }, [campus.country_code, citySearch, verifying]);
-
-  async function save(event) {
+  return <form className="trust-form" onSubmit={event => {
     event.preventDefault();
-    if (busy.current || !decision || (verifying && !city)) return;
-    busy.current = true;
-    setPending(true);
-    setError('');
-    try {
-      await request('campus_admin_save', {
-        campus_id: campus.id,
-        expected_version: campus.location_version,
-        decision,
-        campus_city_id: verifying ? city.id : null,
-        campus_latitude: verifying ? Number(latitude) : null,
-        campus_longitude: verifying ? Number(longitude) : null,
-        source_url: verifying ? source.trim() : null,
-      });
+    run(async () => {
+      await request('institution_admin_save', { fields, institution_id: campus?.id ?? null,
+        expected_version: campus?.location_version ?? null, decision, source_reviewed: reviewed,
+        selected_city: cityId ? Number(cityId) : null });
       onSaved();
-    } catch (cause) {
-      setError(cause.code === '22023' ? 'Choose a matching city and enter campus coordinates with an HTTPS source.' : trustError(cause));
-    } finally {
-      busy.current = false;
-      setPending(false);
-    }
-  }
-
-  return <form className="trust-form" onSubmit={save}>
-    <label>Decision<select required disabled={pending} value={decision} onChange={e => setDecision(e.target.value)}>
-      <option value="">Choose a decision</option>
-      <option value="verify">Publish verified campus location</option>
-      <option value="list">List institution with location pending</option>
-      <option value="pending">Keep institution out of the public list</option>
+    }, institutionError);
+  }}>
+    <label>Institution name<input required minLength={2} maxLength={120} disabled={pending} value={fields.name} onChange={field('name')} /></label>
+    <div className="institution-fields">
+      <label>Institution type<select value={fields.kind} disabled={pending} onChange={field('kind')}>
+        <option value="school">School</option><option value="university">University</option>
+      </select></label>
+      <label>Country<select required value={fields.country_code} disabled={pending} onChange={field('country_code')}>
+        <option value="">Choose a country</option>
+        {countryOptions.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
+      </select></label>
+      <label>City<input required minLength={2} maxLength={100} disabled={pending} value={fields.city} onChange={field('city')} /></label>
+      <label>Campus name (optional)<input maxLength={100} disabled={pending} value={fields.campus} onChange={field('campus')} /></label>
+      <label>Latitude<input type="number" step="any" min="-90" max="90" required={verifying} disabled={pending} value={fields.latitude} onChange={field('latitude')} /></label>
+      <label>Longitude<input type="number" step="any" min="-180" max="180" required={verifying} disabled={pending} value={fields.longitude} onChange={field('longitude')} /></label>
+    </div>
+    <label>Public location source URL<input type="url" placeholder="https://" maxLength={1000} required={verifying} disabled={pending}
+      value={fields.source_url} onChange={field('source_url')} /></label>
+    <label>Location status<select value={decision} disabled={pending} onChange={event => { setDecision(event.target.value); setReviewed(false); }}>
+      <option value="pending">Pending review (private)</option>
+      <option value="list">Public listing, location pending</option>
+      <option value="verify">Publish verified location</option>
     </select></label>
     {verifying && <>
-      <label>Search globe cities<input type="search" maxLength={100} disabled={pending} value={citySearch}
-        onChange={e => { setCitySearch(e.target.value); setCity(null); setCities([]); }} /></label>
-      <label>Globe city<select required disabled={pending} value={city?.id ?? ''}
-        onChange={e => setCity(cities.find(item => item.id === Number(e.target.value)) ?? null)}>
-        <option value="">Choose the campus city</option>
-        {city && !cities.some(item => item.id === city.id) && <option value={city.id}>{city.label}</option>}
-        {cities.map(item => <option key={item.id} value={item.id}>{[item.label, item.region].filter(Boolean).join(' · ')}</option>)}
+      <label>Globe city<select value={cityId} disabled={pending} onChange={event => { setCityId(event.target.value); setReviewed(false); }}>
+        <option value="">Match by city name</option>
+        {cityId && campus?.city_id === Number(cityId) && !cities.items?.some(item => item.id === Number(cityId)) && <option value={cityId}>{campus.city_label}</option>}
+        {cities.items?.map(item => <option key={item.id} value={item.id}>{[item.label, item.region].filter(Boolean).join(' · ')}</option>)}
       </select></label>
-      {cityError ? <p role="alert">Couldn’t load cities. Change the search to retry.</p>
-        : !city && !cities.length && <p>Try the city’s official name. If the city is missing, it must be added to the city catalog before publishing.</p>}
-      <label>Campus latitude<input type="number" step="any" min="-90" max="90" required disabled={pending} value={latitude} onChange={e => setLatitude(e.target.value)} /></label>
-      <label>Campus longitude<input type="number" step="any" min="-180" max="180" required disabled={pending} value={longitude} onChange={e => setLongitude(e.target.value)} /></label>
-      <label>Public coordinate source<input type="url" placeholder="https://" required maxLength={1000} disabled={pending} value={source} onChange={e => setSource(e.target.value)} /></label>
-      <label className="trust-confirm"><input type="checkbox" required disabled={pending} />I checked that these coordinates are on this campus.</label>
+      {cities.error && <p role="status">Couldn’t load Globe cities. <button type="button" className="text-button" onClick={cities.refresh}>Retry</button></p>}
+      <label className="trust-confirm"><input type="checkbox" required disabled={pending} checked={reviewed} onChange={event => setReviewed(event.target.checked)} />
+        I reviewed the public source, city, and campus coordinates.</label>
     </>}
     {error && <p className="error" role="alert">{error}</p>}
-    <button className="primary" disabled={pending || !decision || (verifying && !city)}>{pending ? 'Saving…' : 'Save location review'}</button>
+    <div className="dialog-actions">
+      <button className="primary" disabled={pending}>{pending ? 'Saving…' : 'Save institution'}</button>
+      {onCancel && <button type="button" className="text-button" disabled={pending} onClick={onCancel}>Cancel</button>}
+    </div>
   </form>;
+}
+
+function InstitutionImport({ onSaved, onCancel }) {
+  const [preview, setPreview] = useState(null);
+  const [report, setReport] = useState(null);
+  const { run, pending, error } = useAction();
+  function choose(event) {
+    const [file] = event.target.files;
+    if (!file) return;
+    setPreview(null);
+    setReport(null);
+    run(async () => {
+      if (file.size > 200_000) throw new Error('Choose a CSV smaller than 200 KB.');
+      const entries = parseInstitutionCsv(await file.text());
+      const results = await request('institution_admin_import', { entries, apply_import: false });
+      setPreview({ entries, results });
+    }, cause => cause.code ? institutionError(cause) : cause.message);
+  }
+  const results = report ?? preview?.results;
+  const accepted = results?.filter(entry => entry.status !== 'rejected').length;
+  return <section className="trust-card" aria-label="Import institution CSV">
+    <h2>Import institution CSV</h2>
+    <p>Use headers <code>name,kind,country_code,city</code>. Optional headers are <code>campus,latitude,longitude,source_url</code>. Use two-letter country codes. Imported records stay pending until reviewed.</p>
+    <label className="trust-form">CSV file<input type="file" accept=".csv,text/csv" onChange={choose} disabled={pending} /></label>
+    {error && <p className="error" role="alert">{error}</p>}
+    {results && <>
+      <p role="status">{accepted} {report ? 'accepted' : 'ready to import'} · {results.length - accepted} rejected</p>
+      <ol className="institution-import-results" aria-label={report ? 'Import report' : 'Import preview'}>
+        {results.map(entry => <li key={entry.row}><strong>Row {entry.row}</strong> · {entry.name || 'Unnamed institution'} · {entry.issue || (report ? 'Imported, pending review' : 'Ready')}</li>)}
+      </ol>
+    </>}
+    <div className="dialog-actions">
+      {!report && preview && <button className="primary" disabled={pending || !accepted} onClick={() => run(async () => {
+        const results = await request('institution_admin_import', { entries: preview.entries, apply_import: true });
+        setReport(results);
+        onSaved('Import finished.');
+      }, institutionError)}>{pending ? 'Importing…' : 'Import ready records'}</button>}
+      <button type="button" className="text-button" disabled={pending} onClick={onCancel}>{report ? 'Close report' : 'Cancel'}</button>
+    </div>
+  </section>;
 }
 
 function CampusCommunitySettings({ institution, openCampus }) {
@@ -124,7 +164,7 @@ function CampusAdminRow({ campus, openCampus, onSaved }) {
   return <details className="trust-card" onToggle={event => setExpanded(event.currentTarget.open)}>
     <summary>{campus.name} · {[campus.campus, campus.city, countryNames.of(campus.country_code)].filter(Boolean).join(' · ')}</summary>
     <p>{campus.location_verified_at ? 'Location verified' : campus.listed ? 'Listed, location pending' : 'Awaiting review'}</p>
-    <CampusReview campus={campus} onSaved={onSaved} />
+    {expanded && <InstitutionForm campus={campus} onSaved={onSaved} />}
     {expanded && campus.listed && openCampus && <CampusCommunitySettings institution={campus.id} openCampus={openCampus} />}
   </details>;
 }
@@ -136,7 +176,8 @@ export function CampusAdmin({ openCampus }) {
   const [page, setPage] = useState(0);
   const [revision, setRevision] = useState(0);
   const [result, setResult] = useState(null);
-  const [saved, setSaved] = useState(false);
+  const [saved, setSaved] = useState('');
+  const [editor, setEditor] = useState(null);
   const key = JSON.stringify([search, pendingOnly, page, revision]);
 
   useEffect(() => {
@@ -154,7 +195,16 @@ export function CampusAdmin({ openCampus }) {
 
   return <section className="trust-admin" aria-label="Institution locations">
     <h1>Institution locations</h1>
-    <form className="member-search-form" onSubmit={e => { e.preventDefault(); setSaved(false); setSearch(draft.trim()); setPage(0); }}>
+    <div className="dialog-actions">
+      <button className="primary" aria-expanded={editor === 'add'} onClick={() => setEditor(editor === 'add' ? null : 'add')}>Add institution</button>
+      <button className="account" aria-expanded={editor === 'import'} onClick={() => setEditor(editor === 'import' ? null : 'import')}>Import CSV</button>
+    </div>
+    {editor === 'add' && <section className="trust-card" aria-label="Add institution"><h2>Add institution</h2>
+      <InstitutionForm onSaved={() => { setEditor(null); setSaved('Institution added.'); setPendingOnly(false); setSearch(''); setDraft(''); setPage(0); setRevision(v => v + 1); }}
+        onCancel={() => setEditor(null)} />
+    </section>}
+    {editor === 'import' && <InstitutionImport onSaved={message => { setSaved(message); setRevision(v => v + 1); }} onCancel={() => setEditor(null)} />}
+    <form className="member-search-form" onSubmit={e => { e.preventDefault(); setSaved(''); setSearch(draft.trim()); setPage(0); }}>
       <label className="sr-only" htmlFor="campus-admin-search">Search institutions</label>
       <input id="campus-admin-search" type="search" maxLength={120} value={draft} onChange={e => setDraft(e.target.value)} placeholder="Search institutions" />
       <button className="account">Search</button>
@@ -163,12 +213,12 @@ export function CampusAdmin({ openCampus }) {
       <button onClick={() => { setPendingOnly(true); setPage(0); }} aria-pressed={pendingOnly}>Pending locations</button>
       <button onClick={() => { setPendingOnly(false); setPage(0); }} aria-pressed={!pendingOnly}>All institutions</button>
     </div>
-    {saved && <p role="status">Campus review saved.</p>}
+    {saved && <p role="status">{saved}</p>}
     {!visible && <p role="status">Loading institutions…</p>}
     {visible?.error && <p role="alert">Couldn’t load institutions. <button className="text-button" onClick={() => setRevision(v => v + 1)}>Try again</button></p>}
     {visible?.items?.length === 0 && <p>No matching institutions.</p>}
     {visible?.items?.slice(0, 25).map(campus => <CampusAdminRow key={`${campus.id}:${campus.location_version}`} campus={campus} openCampus={openCampus}
-      onSaved={() => { setSaved(true); setRevision(v => v + 1); }} />)}
+      onSaved={() => { setSaved('Institution saved.'); setRevision(v => v + 1); }} />)}
     {(page > 0 || visible?.items?.length > 25) && <div className="view-switch" aria-label="Institution pages">
       <button disabled={!page} onClick={() => setPage(n => n - 1)}>Previous</button>
       <button disabled={!(visible?.items?.length > 25)} onClick={() => setPage(n => n + 1)}>Next</button>

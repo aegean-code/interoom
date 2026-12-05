@@ -230,3 +230,46 @@ test('hidden profiles stay out of direct queries and message search until they p
   assert.deepEqual(await as(1, 'select id from public.profiles where id=$1', [user(6)]), [{ id: user(6) }]);
   assert.ok(!(await rpc(1, 'select public.dm_search_members($1) as value', ['Local Member'])).some(item => item.id === user(6)));
 });
+
+test('admins can add, import, verify, and correct catalog entries without changing membership', async () => {
+  const fields = (name, city = 'Isolated Catalog City') => ({
+    name, city, kind: 'school', country_code: 'GB', latitude: '51.5', longitude: '-0.12', source_url: 'https://example.org/campus',
+  });
+  const first = fields('Local Catalog Academy');
+  const manage = (n, input, id = null, version = null, decision = 'pending', checked = false) => rpc(n,
+    'select public.institution_admin_save($1,$2,$3,$4,$5) as value', [input, id, version, decision, checked]);
+  const upload = (n, input, apply) => rpc(n, 'select public.institution_admin_import($1,$2) as value', [JSON.stringify(input), apply]);
+  await denied(() => manage(6, first));
+  await denied(() => upload(null, [first], false));
+  await invalid(() => manage(1, { ...first, latitude: 'Infinity' }));
+  await invalid(() => manage(1, { ...first, source_url: 'https://example.org@evil.example/campus' }));
+  await invalid(() => manage(1, first, null, null, 'verify'));
+  const id = await manage(1, first);
+  await assert.rejects(() => manage(1, { ...first, name: 'LOCAL  CATALOG Academy' }), { code: '23505' });
+  assert.deepEqual(await as(null, "select id from public.search_institutions('GB','Local Catalog Academy')"), []);
+  const second = fields('Local Imported Academy');
+  const rows = [first, second, { ...second, name: 'Local IMPORTED Academy' }, { ...fields('Bad Coordinates'), longitude: 'hello' }];
+  assert.deepEqual((await upload(1, rows, false)).map(item => item.status), ['rejected', 'ready', 'rejected', 'rejected']);
+  const list = term => rpc(1, 'select public.campus_admin_list($1,false,0) as value', [term]);
+  assert.deepEqual(await list(second.name), []);
+  assert.deepEqual((await upload(1, rows, true)).map(item => item.status), ['rejected', 'accepted', 'rejected', 'rejected']);
+  const [imported] = await list(second.name);
+  assert.equal(imported.proposed_latitude, 51.5);
+  assert.equal(imported.location_verified_at, null);
+  assert.equal(imported.listed, false);
+
+  const [saved] = await list(first.name);
+  assert.equal(await manage(1, first, id, saved.location_version, 'verify', true), id);
+  const globe = await rpc(1, "select public.social_globe_places('GB') as value");
+  const city = globe.find(item => item.label === first.city);
+  assert.deepEqual(city.campuses[0].coordinates, [-0.12, 51.5]);
+  assert.equal(city.count, 0);
+  assert.deepEqual(city.schools, []);
+  assert.equal((await db.query('select id from public.rooms where id = $1', ['campus-' + id])).rows.length, 0);
+  const [verified] = await list(first.name);
+  await assert.rejects(() => manage(1, first, id, saved.location_version, 'pending'), { code: '40001' });
+  await manage(1, { ...first, name: 'Corrected Catalog Academy', longitude: '-0.13' }, id, verified.location_version, 'verify', true);
+  const [corrected] = await list('Corrected Catalog Academy');
+  assert.equal(corrected.id, id);
+  assert.equal(corrected.longitude, -0.13);
+});
