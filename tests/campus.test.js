@@ -216,3 +216,26 @@ test('ranking uses distinct visible participants and retains the original reacti
   assert.deepEqual(await feed(9, 'trending'), [recent.id]);
   assert.deepEqual(await feed(9, 'latest', room), []);
 });
+
+test('threaded comments preserve privacy, notifications, and surviving descendants', async () => {
+  const thread = (n, target, parent = null, newest = false) => rpc(n,
+    'select public.post_thread($1,$2,$3) as value', [target, parent, newest]);
+  const [publicPost] = await as(2, "insert into public.posts(room_id,body) values('life-abroad','Thread test') returning id");
+  const [parent] = await as(9, "insert into public.replies(post_id,body) values($1,'Parent') returning id", [publicPost.id]);
+  const [child] = await as(5, "insert into public.replies(post_id,parent_reply_id,body) values($1,$2,'Child') returning id", [publicPost.id, parent.id]);
+  assert.deepEqual((await thread(2, publicPost.id)).map(item => [item.id, item.has_children]), [[parent.id, true]]);
+  assert.deepEqual((await thread(2, publicPost.id, parent.id, true)).map(item => item.id), [child.id]);
+  assert.deepEqual(await thread(9, post.id), []);
+  await assert.rejects(() => as(2, "insert into public.replies(post_id,parent_reply_id,body) values($1,$2,'Cross post')", [post.id, parent.id]), denied);
+  assert.deepEqual(await as(9, "update public.replies set body='Other author' where id=$1 returning id", [child.id]), []);
+  const [edited] = await as(5, "update public.replies set body='Edited reply' where id=$1 returning edited_at", [child.id]);
+  assert.ok(edited.edited_at);
+  const notices = await db.query("select recipient_id from public.notifications where reply_id=$1 and kind='reply' order by recipient_id", [child.id]);
+  assert.deepEqual(notices.rows.map(item => item.recipient_id), [id(2), id(9)]);
+  await db.query('update public.replies set moderated=true where id=$1', [parent.id]);
+  assert.deepEqual(await thread(2, publicPost.id, parent.id), []);
+  assert.deepEqual((await thread(2, publicPost.id)).map(item => item.id), [child.id]);
+  await db.query('update public.replies set moderated=false where id=$1', [parent.id]);
+  await as(9, 'delete from public.replies where id=$1', [parent.id]);
+  assert.deepEqual((await thread(2, publicPost.id)).map(item => item.id), [child.id]);
+});

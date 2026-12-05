@@ -277,3 +277,11 @@ Latest, Trending, and Popular now share the feed and its All rooms, Joined rooms
 Files include the Posts UI and data loaders, `src/style.css`, and `tests/campus.test.js`. Migration `20261205180325_ranked_post_feeds.sql` adds ranked pagination, indexes, and private first-reaction history. Campus announcements retain priority within their room.
 
 The focused suite and production build passed. The batch is committed locally and awaits rollout. Next is threaded replies.
+
+## Posts update — threaded replies
+
+Replies can target a comment in the same post. Branches open on demand, use separate pages of 20, and follow the selected newest/oldest order. Editing is restricted to the author. A removed, moderated, or blocked parent does not cause its visible descendants to disappear. Reply and mention notices still use the existing notification infrastructure. Public nested replies notify the parent author without duplicating an existing mention or post-owner notice. Campus retains its existing notification isolation.
+
+Files include `src/main.jsx`, `src/community.js`, `src/style.css`, `tests/campus.test.js`, and migration `20261205180328_threaded_replies.sql`. The migration preserves existing top-level replies and adds a same-post parent key, edit permissions, and a paginated invoker RPC.
+
+The eight focused database checks, build, and diff check passed. The batch is committed locally and awaits rollout. Browser verification is pending. Next is post images.

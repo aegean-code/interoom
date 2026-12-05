@@ -5,7 +5,7 @@ import {
   Mail, Menu, MessageCircle, Pause, Pin, Play, Plus, School, Search, Send, Trash2, Users, X,
 } from 'lucide-react';
 import {
-  addEntry, deleteEntry, getFeedPage, getAdminStatus, getMessages, getPostBookmarks, getPosts, getProfile,
+  addEntry, deleteEntry, editReply, getFeedPage, getAdminStatus, getMessages, getPostBookmarks, getPosts, getProfile,
   getRegistrationStatus, getReplies, getRoomMemberships, reportEntry, saveOptionalRegistration,
   saveProfile, saveRegistration, searchInstitutions, setPostBookmark, setReaction, setRoomMembership, supabase,
 } from './community';
@@ -273,14 +273,17 @@ function Author({ entry }) {
         <strong>{entry.profile?.name || 'Member'}</strong>
         <AmbassadorBadge appointment={entry.profile?.ambassadors} /><StudentBadge verification={entry.profile?.student_verifications} />
         <small>
-          {[entry.profile?.country, entry.created_at && timestamp.format(new Date(entry.created_at))].filter(Boolean).join(' · ')}
+          {entry.profile?.username && <span>@{entry.profile.username} · </span>}
+          {entry.profile?.country && <span>{entry.profile.country} · </span>}
+          {entry.created_at && <time dateTime={entry.created_at}>{timestamp.format(new Date(entry.created_at))}</time>}
+          {entry.edited_at && <span> · Edited</span>}
         </small>
       </div>
     </div>
   );
 }
 
-function EntryForm({ table, fields, profile, requireProfile, onSent, label }) {
+function EntryForm({ table, fields, profile, requireProfile, onSent, label, focus = false }) {
   const [body, setBody] = useState('');
   const { run, pending, error } = useAction();
 
@@ -296,7 +299,7 @@ function EntryForm({ table, fields, profile, requireProfile, onSent, label }) {
       });
     }}>
       <div className="entry-input">
-        <textarea aria-label={label} placeholder={label} rows={2} maxLength={1000} value={body} onChange={event => setBody(event.target.value)} />
+        <textarea autoFocus={focus} aria-label={label} placeholder={label} rows={2} maxLength={1000} value={body} onChange={event => setBody(event.target.value)} />
         <button className="primary" aria-label="Send" disabled={pending || !body.trim()}><Send size={17} /></button>
       </div>
       {error && <p className="error" role="alert">{error}</p>}
@@ -304,25 +307,71 @@ function EntryForm({ table, fields, profile, requireProfile, onSent, label }) {
   );
 }
 
-function Replies({ post, refreshPosts, ...actions }) {
-  const load = useCallback(() => getReplies(post.id), [post.id]);
-  const resource = useResource(load);
-  async function refresh() {
-    await Promise.all([resource.refresh(), refreshPosts()]);
-  }
+const replyPageSize = 20;
 
-  return (
-    <section className="replies" aria-label="Replies">
-      <Status resource={resource} />
-      {resource.items?.map(entry => (
-        <article className="short-entry" key={entry.id}>
-          <div className="entry-head"><Author entry={entry} /><EntryControls entry={entry} table="replies" onDelete={refresh} {...actions} /></div>
-          <p>{entry.body}</p>
-        </article>
-      ))}
-      <EntryForm table="replies" fields={{ post_id: post.id }} label="Write a reply" onSent={refresh} {...actions} />
-    </section>
-  );
+function ReplyCard({ entry, postId, newest, refresh, onChanged, ...actions }) {
+  const [expanded, setExpanded] = useState(false);
+  const [replying, setReplying] = useState(false);
+  const [branchRevision, setBranchRevision] = useState(0);
+  const [edit, setEdit] = useState(null);
+  const { run, pending, error } = useAction();
+  const toggle = () => { setExpanded(!expanded); setReplying(false); };
+
+  return <article className="short-entry">
+    <div className="entry-head"><Author entry={entry} /><EntryControls entry={entry} table="replies" onDelete={refresh} {...actions} /></div>
+    {edit === null ? <p>{entry.body}</p> : <form className="entry-form reply-edit" onSubmit={event => {
+      event.preventDefault();
+      if (edit.trim()) run(async () => { await editReply(entry.id, edit.trim()); setEdit(null); await refresh(); }, 'Couldn’t save your edit. Try again.');
+    }}>
+      <textarea autoFocus aria-label="Edit reply" rows={3} maxLength={1000} value={edit} onChange={event => setEdit(event.target.value)} />
+      <div className="reply-actions"><button className="primary" disabled={pending || !edit.trim()}>Save edit</button>
+        <button type="button" className="text-button" disabled={pending} onClick={() => setEdit(null)}>Cancel</button></div>
+    </form>}
+    {error && <p className="error" role="alert">{error}</p>}
+    <div className="reply-actions">
+      <button className="text-button" aria-expanded={replying} onClick={() => {
+        if (!actions.profile) return actions.requireProfile();
+        setReplying(!replying);
+      }}>{replying ? 'Cancel reply' : 'Reply'}</button>
+      {actions.userId === entry.author_id && edit === null && <button className="text-button" onClick={() => setEdit(entry.body)}>Edit</button>}
+      {(entry.has_children || expanded) && <button className="text-button" onClick={toggle} aria-expanded={expanded}>{expanded ? 'Hide replies' : 'Show replies'}</button>}
+    </div>
+    {replying && <EntryForm table="replies" fields={{ post_id: postId, parent_reply_id: entry.id }}
+      label={entry.profile?.username ? `Reply to @${entry.profile.username}` : 'Reply to this comment'} focus {...actions}
+      onSent={async () => { setReplying(false); setExpanded(true); setBranchRevision(value => value + 1); await refresh(); }} />}
+    {expanded && <ReplyBranch key={branchRevision} postId={postId} parentId={entry.id} newest={newest} onChanged={onChanged} {...actions} />}
+  </article>;
+}
+
+function ReplyBranch({ postId, parentId = null, newest, onChanged, ...actions }) {
+  const [page, setPage] = useState(0);
+  const load = useCallback(() => getReplies(postId, parentId, newest, page), [postId, parentId, newest, page]);
+  const resource = useResource(load);
+  const refresh = async () => { await Promise.all([resource.refresh(), onChanged()]); };
+
+  return <div className={parentId ? 'reply-branch' : undefined}>
+    <Status resource={resource} />
+    {resource.items?.slice(0, replyPageSize).map(entry => <ReplyCard key={entry.id} entry={entry} postId={postId}
+      newest={newest} refresh={refresh} onChanged={onChanged} {...actions} />)}
+    {(page > 0 || resource.items?.length > replyPageSize) && <nav className="pagination" aria-label="Reply pages">
+      <button className="text-button" disabled={!page} onClick={() => setPage(value => value - 1)}>Previous</button>
+      <span>Page {page + 1}</span>
+      <button className="text-button" disabled={!(resource.items?.length > replyPageSize)} onClick={() => setPage(value => value + 1)}>Next</button>
+    </nav>}
+    {!parentId && <EntryForm table="replies" fields={{ post_id: postId }} label="Write a reply" onSent={refresh} {...actions} />}
+  </div>;
+}
+
+function Replies({ post, refreshPosts, ...actions }) {
+  const [newest, setNewest] = useState(false);
+  return <section className="replies" aria-label="Replies">
+    <div className="reply-toolbar">
+      <label>Sort replies <select value={newest ? 'newest' : 'oldest'} onChange={event => setNewest(event.target.value === 'newest')}>
+        <option value="oldest">Oldest</option><option value="newest">Newest</option>
+      </select></label>
+    </div>
+    <ReplyBranch key={String(newest)} postId={post.id} newest={newest} onChanged={refreshPosts} {...actions} />
+  </section>;
 }
 
 function Post({ post, refresh, onRoom, campus, initiallyExpanded = false, canSave, saved, refreshBookmarks, ...actions }) {
