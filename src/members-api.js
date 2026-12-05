@@ -31,12 +31,14 @@ export function createMembersApi(client) {
     }),
     act: (peer, action) => rpc('social_friend_action', { peer_id: peer, action }),
     save(details) {
-      if (['subjects', 'international_experience', 'match_rooms'].some(field => Object.hasOwn(details, field))) {
-        return rpc('social_save_profile_details', {
+      if (['subjects', 'international_experience', 'match_rooms', 'show_optional_details'].some(field => Object.hasOwn(details, field))) {
+        const hasVisibility = Object.hasOwn(details, 'show_optional_details');
+        return rpc(hasVisibility ? 'social_save_profile_visibility' : 'social_save_profile_details', {
           p_bio: details.bio, p_interests: details.interests, p_languages: details.languages,
           p_discoverable: details.discoverable, p_allow_requests: details.allow_requests,
           p_subjects: details.subjects ?? '', p_international_experience: details.international_experience ?? '',
           p_match_rooms: details.match_rooms ?? false,
+          ...(hasVisibility ? { p_show_optional_details: details.show_optional_details } : {}),
         });
       }
       return rpc('social_save_profile', {

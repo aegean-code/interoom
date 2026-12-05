@@ -335,3 +335,9 @@ Files include `src/badges.jsx`, existing account, member, author and admin inter
 Student Globe and Interoom Campus now share a paginated public institution search by name, city, and country. Listings distinguish a verified location from a location awaiting review and an enabled Campus community from a public catalog entry. Verified results link to the existing Globe point. Participating listings link to the existing Campus entry and access gate. The public search returns institution details only, with no student affiliations or activity counts. The December 5 Globe and member-directory permissions are unchanged.
 
 Files include `src/institution-directory.jsx`, the existing Campus and Globe routes, `src/campus-api.js`, and focused catalog/privacy tests. Migration `20261205184650_institution_discovery.sql` adds the read-only catalogue search. All 12 registration, badge, catalog and privacy checks, the Vite build, and diff checks passed. Production is unchanged.
+
+## Coordinated release — profile privacy and presentation
+
+The existing profile shows earned badges and groups interests, spoken languages, and subjects on member cards. Profile privacy includes a control that keeps optional profile values saved privately while removing them from member cards, search, and recommendation matching. Existing discovery, friend-request, shared-room and Globe settings are preserved. Existing members retain their current optional-detail visibility. Optional banners were deferred.
+
+Files include `src/members.jsx`, `src/members-api.js`, `src/members.css`, and the member regression tests. Migration `20261205185756_optional_profile_visibility.sql` updates the current owner write path and masks private fields before directory matching. All 16 focused member checks, the build, and diff checks passed. Production is unchanged.

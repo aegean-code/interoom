@@ -18,7 +18,7 @@ const matchFilters = [
 const countryNames = new Intl.DisplayNames('en', { type: 'region' });
 
 function ProfileDetails({ userId, initial, save, cancel, editBasic, badges }) {
-  const [values, setValues] = useState({ subjects: '', international_experience: '', match_rooms: false, ...initial });
+  const [values, setValues] = useState({ subjects: '', international_experience: '', match_rooms: false, show_optional_details: true, ...initial });
   const [pending, setPending] = useState(false), [error, setError] = useState('');
   const busy = useRef(false);
   const update = (key, value) => setValues(old => ({ ...old, [key]: value }));
@@ -27,20 +27,35 @@ function ProfileDetails({ userId, initial, save, cancel, editBasic, badges }) {
     try { await save(values); } catch (e) { setError(memberError(e)); } finally { busy.current = false; setPending(false); }
   }}>
     <div className="member-section-title"><h2>A little about you</h2><button type="button" className="icon-button" aria-label="Close profile details" disabled={pending} onClick={cancel}><X size={19} /></button></div>
-    <p>These details are visible to other members. Leave out contact details and anything you want to keep private.</p>
+    <p>Use Profile privacy below to choose whether optional details appear on your card or in recommendations.</p>
     <AvatarEditor userId={userId} name="You" path={initial.avatar_path} disabled={pending} />
     <ProfileBadges badges={badges} />
     <label>Bio<textarea rows={3} maxLength={280} value={values.bio} onChange={e => update('bio', e.target.value)} placeholder="What brought you here?" /></label>
     <label>Interests<input maxLength={160} value={values.interests} onChange={e => update('interests', e.target.value)} placeholder="Robotics, football, films…" /><small>Separate interests with commas.</small></label>
     <label>Languages spoken<input maxLength={120} value={values.languages} onChange={e => update('languages', e.target.value)} placeholder="Turkish, English…" /><small>Separate languages with commas.</small></label>
-    <label>Academic subjects (optional)<input maxLength={160} value={values.subjects} onChange={e => update('subjects', e.target.value)} placeholder="IB, chemistry, economics…" /></label>
+    <label>Academic subjects (optional)<input maxLength={160} value={values.subjects} onChange={e => update('subjects', e.target.value)} placeholder="IB, chemistry, economics…" /><small>Separate subjects with commas.</small></label>
     <label>International experiences (optional)<input maxLength={180} value={values.international_experience} onChange={e => update('international_experience', e.target.value)} placeholder="Student exchange, studying abroad…" /><small>Use short, comma-separated topics for recommendations.</small></label>
-    <label className="member-setting"><input type="checkbox" checked={values.discoverable} onChange={e => update('discoverable', e.target.checked)} /><span>Show me in member discovery<small>Turning this off keeps your profile available to existing friends and pending requests.</small></span></label>
-    <label className="member-setting"><input type="checkbox" checked={values.allow_requests} onChange={e => update('allow_requests', e.target.checked)} /><span>Allow new friend requests</span></label>
-    <label className="member-setting"><input type="checkbox" checked={values.match_rooms} onChange={e => update('match_rooms', e.target.checked)} /><span>Use shared discussion rooms for recommendations<small>Room matches appear when both students choose this setting.</small></span></label>
+    <fieldset className="profile-privacy">
+      <legend>Profile privacy</legend>
+      <label className="member-setting"><input type="checkbox" checked={values.show_optional_details} onChange={e => update('show_optional_details', e.target.checked)} /><span>Share optional profile details<small>Bio, interests, languages, subjects, and international experiences stay saved when hidden from other members, search, and recommendations.</small></span></label>
+      <label className="member-setting"><input type="checkbox" checked={values.discoverable} onChange={e => update('discoverable', e.target.checked)} /><span>Show me in member discovery<small>Turning this off keeps your profile available to existing friends and pending requests.</small></span></label>
+      <label className="member-setting"><input type="checkbox" checked={values.allow_requests} onChange={e => update('allow_requests', e.target.checked)} /><span>Allow new friend requests</span></label>
+      <label className="member-setting"><input type="checkbox" checked={values.match_rooms} onChange={e => update('match_rooms', e.target.checked)} /><span>Use shared discussion rooms for recommendations<small>Room matches appear when both students choose this setting.</small></span></label>
+    </fieldset>
     {error && <p className="error" role="alert">{error}</p>}
     <div className="dialog-actions"><button className="primary" disabled={pending}>{pending ? 'Saving…' : 'Save details'}</button><button type="button" className="text-button" disabled={pending} onClick={editBasic}>Edit name and school</button></div>
   </form>;
+}
+
+function ProfileTopics({ interests, languages, subjects }) {
+  const groups = [['Interests', interests], ['Languages', languages], ['Subjects', subjects]];
+  return <dl className="profile-topics">
+    {groups.map(([label, value]) => {
+      const tags = [...new Set((value ?? '').split(/[,;\n]+/).map(tag => tag.trim()).filter(Boolean))].slice(0, 8);
+      return tags.length > 0 && <div key={label}><dt>{label}</dt>
+        <dd><ul className="member-tags" aria-label={label}>{tags.map(tag => <li key={tag}>{tag}</li>)}</ul></dd></div>;
+    })}
+  </dl>;
 }
 
 export function MembersPage({
@@ -83,7 +98,7 @@ export function MembersPage({
         setDirectory(previous => ({ ...previous, page: Math.max(0, Math.ceil(result.total / 24) - 1) }));
         return;
       }
-      setData({ ...result, key, placeKey });
+      setData(current => ({ ...result, key, placeKey, badges: current?.key === key ? current.badges : undefined }));
       if (api.badges) {
         try {
           const badges = await api.badges([userId, ...result.items.map(person => person.id)]);
@@ -167,8 +182,7 @@ export function MembersPage({
       <StudentBadge verification={person.verified_school || null} />
       <MemberBadges badges={visible.badges?.[person.id]} skipVerified={Boolean(person.verified_school)} />
       {person.bio && <p className="member-bio">{person.bio}</p>}
-      {person.interests && <ul className="member-tags" aria-label="Interests">{person.interests.split(',').map(s => s.trim()).filter(Boolean).slice(0, 8).map((s, i) => <li key={i}>{s}</li>)}</ul>}
-      {person.languages && <p className="member-languages">Speaks {person.languages}</p>}
+      {(person.interests || person.languages || person.subjects) && <ProfileTopics interests={person.interests} languages={person.languages} subjects={person.subjects} />}
       {person.reasons?.length > 0 && <ul className="member-match-reasons" aria-label="Why you matched">
         {person.reasons.map(reason => <li key={reason}>{reason}</li>)}
       </ul>}
