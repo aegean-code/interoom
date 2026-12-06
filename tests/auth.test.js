@@ -259,3 +259,22 @@ test('an expired callback cannot look successful just because an older session i
   assert.equal(authCallbackFailure(new URL('https://www.interoom.org/?auth=google&code=expired'), result.error, result.data.session).mode, 'login');
   assert.equal(authCallbackFailure(new URL('https://www.interoom.org/?reset=1&code=expired'), result.error, result.data.session).mode, 'reset');
 });
+
+test('valid invitation codes persist across the existing auth redirects and expire', async () => {
+  const { invitationLink, readInvitation, clearInvitation } = await import('../src/invitations.js');
+  const data = new Map();
+  const storage = {
+    getItem: key => data.get(key),
+    setItem: (key, value) => data.set(key, value),
+    removeItem: key => data.delete(key),
+  };
+  const id = '257cc6b5-132b-4cad-9582-7e7bafb5852a';
+  const site = new URL('https://study.interoom.org/');
+  const url = new URL(invitationLink(id, site));
+  assert.equal(url.host, 'www.interoom.org');
+  assert.equal(readInvitation(url.search, storage, 0), id);
+  assert.equal(readInvitation('?auth=google', storage, 1000), id);
+  assert.equal(readInvitation('', storage, 31 * 86400000), null);
+  clearInvitation(storage);
+  assert.equal(readInvitation('?invite=bogus', storage, 0), null);
+});

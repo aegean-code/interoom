@@ -361,3 +361,11 @@ Pending additive migrations, in repository order:
 9. `20261205185756_optional_profile_visibility.sql`
 
 Production deployment and these nine migrations are pending. Vercel needs the matching Supabase project's sensitive, server-only `SUPABASE_SECRET_KEY` (or the legacy `SUPABASE_SERVICE_ROLE_KEY`). The connected Supabase API exposes publishable keys only. Configure the matching variables for an isolated hosted preview if one is available, verify the image flows there, and apply only the new migrations in order before the combined merge. The production site and database schema remain unchanged.
+
+## Interoom 2.1 — Invite Friends (2026-12-06)
+
+Started from GitHub main `d3c1847` (PR #20). GitHub had no open pull requests at inspection. The nine 2.0 migrations in the preceding section are already present on hosted Supabase as `20261205191535` through `20261205191614`, matched by migration name. Do not replay those files against production.
+
+Invite Friends is in the Members page and account dialog. New invitees can opt out during their existing email or Google registration. The code survives the same-tab Google redirect and is carried in email signup metadata. It grants no permissions. The transactional registration endpoint only attributes a first, recent signup to a pre-existing, non-blocked inviter. It enforces unique invitees and deduplicates confirmed Gmail aliases. The dashboard exposes only counts and considers referrals successful after human student verification. Admins can inspect platform totals. No leaderboard, badge, identity disclosure, or mandatory invitation was added.
+
+Migration `20261206051256_member_invitations.sql` creates a private ledger and guarded RPCs. The focused Auth and isolated PostgreSQL registration tests, Vite build, and diff check passed. Hosted email and Google callbacks still require controlled-account smoke tests. No hosted writes or deployments were made.

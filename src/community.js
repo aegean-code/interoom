@@ -90,8 +90,9 @@ export async function searchInstitutions(country, search) {
   return data(await supabase.rpc('search_institutions', { country, search_text: search }));
 }
 
-export async function saveRegistration(id, profile, { countryCode, selected, submitted, shareCampus }) {
-  await data(await supabase.rpc('registration_save', {
+export async function saveRegistration(id, profile, { countryCode, selected, submitted, shareCampus }, inviteCode = null) {
+  await data(await supabase.rpc(inviteCode ? 'registration_save_invited' : 'registration_save', {
+    ...(inviteCode ? { invite_code: inviteCode } : {}),
     display_name: profile.name,
     next_username: profile.username,
     country_code: countryCode,

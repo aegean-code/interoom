@@ -61,7 +61,7 @@ function ProfileTopics({ interests, languages, subjects }) {
 export function MembersPage({
   userId, eligible, signIn, openConversation, countryCode = null, cityId = null, schoolName = null, clearCountry,
   startEditing = false, editDetails = false, startRecommended = false, clearRecommendations, clearProfileEdit,
-  campus = null, profileLocationKey, editBasic = signIn, onReport, api = membersApi, messageApi = messagingApi,
+  campus = null, profileLocationKey, editBasic = signIn, onReport, onInvite, api = membersApi, messageApi = messagingApi,
 }) {
   const placeKey = JSON.stringify([countryCode, cityId, schoolName, startRecommended]);
   const [directory, setDirectory] = useState({ placeKey, section: startRecommended ? 'recommended' : 'discover', draft: '', query: '', page: 0 });
@@ -141,7 +141,7 @@ export function MembersPage({
     setProfileTab(null);
     if (requestedProfileTab) clearProfileEdit?.();
   }
-  const header = <div className="member-page-heading"><div className="page-intro"><span className="welcome-eyebrow">Different places. Familiar faces.</span><h1>Find your people.</h1><p>Meet fellow students, find shared interests, and keep in touch.</p></div>{eligible && <button className="account" aria-expanded={Boolean(profileTab)} disabled={!profileTab && !visible?.own} onClick={() => profileTab ? closeProfile() : setProfileTab('details')}>My profile</button>}</div>;
+  const header = <div className="member-page-heading"><div className="page-intro"><span className="welcome-eyebrow">Different places. Familiar faces.</span><h1>Find your people.</h1><p>Meet fellow students, find shared interests, and keep in touch.</p></div>{eligible && <div className="dialog-actions">{onInvite && <button className="text-button" onClick={onInvite}>Invite friends</button>}<button className="account" aria-expanded={Boolean(profileTab)} disabled={!profileTab && !visible?.own} onClick={() => profileTab ? closeProfile() : setProfileTab('details')}>My profile</button></div>}</div>;
   if (!userId || !eligible) return <section>{header}<div className="join-state"><Users size={32} /><h2>Make a connection.</h2><p>Sign in with a verified account and complete your profile to meet other members.</p><button className="primary" onClick={signIn}>Sign in or complete profile</button></div></section>;
   return <section className="members-page">{header}
     {profileTab && <div className="member-profile-edit">

@@ -22,6 +22,8 @@ import { AccountBadges, MemberBadges } from './badges';
 import { authCallbackFailure, authErrorMessage, cleanAuthCallbackUrl, emailRequests, googleSignInAvailable, googleSignInUrl, initialAuthSession, sendAuthEmail } from './auth';
 import { MessagesPage, UnreadBadge, useMessaging } from './messaging';
 import { NotificationBell, useNotifications, useRoomReadMarker } from './notifications';
+import { clearInvitation, invitationCode, readInvitation } from './invitations';
+import { InvitationDashboard } from './invitations.jsx';
 import { MembersPage } from './members';
 import { Avatar, AvatarEditor, AvatarProvider } from './avatar';
 import { AdminPanel, StudentBadge, StudentVerification } from './trust';
@@ -75,7 +77,7 @@ function Modal({ title, close, children, busy = false }) {
   );
 }
 
-function AuthForm({ userId, profile, registration, metadata, recovery, initialMode = 'login', initialNotice = '', onSaved, onSignOut, onWelcome }) {
+function AuthForm({ userId, profile, registration, metadata, recovery, initialMode = 'login', initialNotice = '', invitation, onClearInvitation, onSaved, onSignOut, onWelcome, onInvite }) {
   const [mode, setMode] = useState(initialMode);
   const [emailSelected, setEmailSelected] = useState(!['login', 'signup'].includes(initialMode));
   const [email, setEmail] = useState('');
@@ -89,6 +91,8 @@ function AuthForm({ userId, profile, registration, metadata, recovery, initialMo
   const [institution, setInstitution] = useState(() => registrationFields(registration?.institution, metadata?.registration));
   const structured = !recovery && (userId ? registration?.required || useInstitution : mode === 'signup');
   const needsOnboarding = registration?.required && !registration.complete;
+  const [useInvitation, setUseInvitation] = useState(true);
+  const referral = invitationCode(metadata?.invitation_code) || invitation;
   const [sent, setSent] = useState('');
   const [linkError, setLinkError] = useState(initialNotice);
   const [cooldown, setCooldown] = useState(emailRequests.remainingSeconds);
@@ -133,7 +137,7 @@ function AuthForm({ userId, profile, registration, metadata, recovery, initialMo
         } else if (userId) {
           const next = { name: name.trim(), country: country.trim(), school: school.trim(), username: username.trim().toLowerCase() || null };
           if (structured) {
-            const [savedProfile, status] = await saveRegistration(userId, next, validateRegistration(institution));
+            const [savedProfile, status] = await saveRegistration(userId, next, validateRegistration(institution), needsOnboarding && useInvitation ? referral : null);
             onSaved(savedProfile, status);
           } else if (registration?.institution) {
             const [savedProfile, status] = await saveOptionalRegistration(userId, next);
@@ -144,8 +148,10 @@ function AuthForm({ userId, profile, registration, metadata, recovery, initialMo
         } else if (sendsEmail) {
           const result = await sendAuthEmail(supabase.auth, mode, {
             email, password, origin: window.location.origin,
-            profile: mode === 'signup' ? { name: name.trim(), registration: validateRegistration(institution) } : undefined,
+            profile: mode === 'signup' ? { name: name.trim(), registration: validateRegistration(institution),
+              ...(useInvitation && referral ? { invitation_code: referral } : {}) } : undefined,
           });
+          if (mode === 'signup' && !useInvitation) onClearInvitation();
           if (mode === 'reset') setSent('If an account exists for that email, you’ll receive a reset link. Check your inbox and spam folder. Open the newest email in this same browser.');
           else if (mode === 'verify') setSent('If that email has an unconfirmed account, you’ll receive a verification link. Check your inbox and spam folder. Open the newest email in this same browser.');
           else setSent(result.data.session ? 'Account created. Finish setting up your profile.' : 'Check your inbox and spam folder for a verification link. Open the newest email in this same browser. If you already have an account, try signing in or resetting your password.');
@@ -203,10 +209,14 @@ function AuthForm({ userId, profile, registration, metadata, recovery, initialMo
       </AccountBadges>}
     </>}
     {error && <p className="error" role="alert">{error}</p>}
+    {!recovery && referral && (needsOnboarding || (!userId && mode === 'signup')) && <label className="registration-share">
+      <input type="checkbox" checked={useInvitation} onChange={event => setUseInvitation(event.target.checked)} /> Use this invitation
+    </label>}
     {!recovery && (mode === 'signup' || needsOnboarding) && <HelpLinks registration />}
     {sendsEmail && cooldown > 0 && <p>Another email request will be available in {cooldown}s. Delivery may take longer if the service is busy.</p>}
     <div className="dialog-actions"><button className="primary" disabled={pending || (sendsEmail && cooldown > 0)}>{pending ? 'Please wait…' : recovery ? 'Save new password' : userId ? (needsOnboarding ? 'Finish registration' : 'Save profile') : mode === 'signup' ? 'Create account' : mode === 'reset' ? 'Send reset link' : mode === 'verify' ? 'Resend verification email' : 'Sign in'}</button>
     {profile && registration?.required && registration.complete && !recovery && <button type="button" className="text-button" disabled={pending} onClick={onWelcome}>Getting started</button>}
+    {profile && onInvite && !recovery && <button type="button" className="text-button" disabled={pending} onClick={onInvite}>Invite friends</button>}
     {userId ? <button type="button" className="text-button" disabled={pending} onClick={() => run(onSignOut)}>Sign out</button> :
       <>
         {mode !== 'reset' && <button type="button" className="text-button" disabled={pending} onClick={() => changeMode('reset')}>Forgot password?</button>}
@@ -645,6 +655,7 @@ function App() {
   const { roomId, view, conversationId = null, postId = null, countryCode = null, cityId = null, schoolName = null,
     editProfile = false, editDetails = false, showRecommendations = false, institutionId = null } = route;
   const [recovery, setRecovery] = useState(false);
+  const [invitation, setInvitation] = useState(null);
   const [authMode, setAuthMode] = useState('login');
   const [authNotice, setAuthNotice] = useState('');
   const [mobile, setMobile] = useState(false);
@@ -712,6 +723,14 @@ function App() {
     if (!supabase) return;
     let active = true;
     const callbackUrl = new URL(location.href);
+    let authStorage;
+    try { authStorage = window.sessionStorage; } catch { /* Continue without storage. */ }
+    setInvitation(readInvitation(callbackUrl.search, authStorage));
+    const arrivingByInvite = invitationCode(callbackUrl.searchParams.get('invite'));
+    if (callbackUrl.searchParams.has('invite')) {
+      callbackUrl.searchParams.delete('invite');
+      history.replaceState(null, '', callbackUrl);
+    }
     initialAuthSession(supabase.auth).then(({ data, error }) => {
       if (!active) return;
       const failure = authCallbackFailure(callbackUrl, error, data.session);
@@ -721,6 +740,9 @@ function App() {
         setAuthMode(failure.mode);
         setModal('auth');
         history.replaceState(null, '', cleanAuthCallbackUrl(callbackUrl));
+      } else if (!data.session && arrivingByInvite) {
+        setAuthMode('signup');
+        setModal('auth');
       } else if (data.session && callbackUrl.searchParams.get('auth') === 'google') {
         history.replaceState(null, '', cleanAuthCallbackUrl(callbackUrl));
       }
@@ -769,6 +791,11 @@ function App() {
 
   function openCampus(id) { navigate(null, 'campus', null, null, null, { institutionId: id }); }
 
+  function forgetInvitation() {
+    try { clearInvitation(window.sessionStorage); } catch { /* Continue without storage. */ }
+    setInvitation(null);
+  }
+
   function handleProfileSaved(next, status) {
     if (status) setRegistrationState({ userId, status });
     setAuthNotice('');
@@ -781,7 +808,10 @@ function App() {
     url.searchParams.delete('code');
     history.replaceState(null, '', url.pathname + url.search);
     setModal(recovery && needsOnboarding ? 'auth' : null);
-    if (needsOnboarding && status?.complete) navigate(null, 'welcome');
+    if (needsOnboarding && status?.complete) {
+      forgetInvitation();
+      navigate(null, 'welcome');
+    }
   }
 
   function changeGlobePlace(code, city, school) {
@@ -907,7 +937,7 @@ function App() {
             : view === 'members' ? (
               <MembersPage key={userId || 'guest'} userId={userId} eligible={canMessage} signIn={requireProfile}
                 countryCode={countryCode} startEditing={editProfile} editDetails={editDetails}
-                onReport={setModal} startRecommended={showRecommendations} clearRecommendations={() => clearRouteParams(['show'])}
+                onReport={setModal} onInvite={() => setModal('invite')} startRecommended={showRecommendations} clearRecommendations={() => clearRouteParams(['show'])}
                 campus={registration?.institution} profileLocationKey={JSON.stringify([profile?.country, profile?.school, registration?.institution])}
                 clearCountry={() => clearRouteParams(['country', 'city', 'school'])} clearProfileEdit={() => clearRouteParams(['edit'])}
                 openConversation={id => navigate(null, 'messages', id)} />
@@ -962,8 +992,12 @@ function App() {
 
       {modal === 'auth' && (!userId || registration || recovery) && <Modal title={recovery ? 'Choose a new password' : needsOnboarding ? 'Finish registration' : profile ? 'Your profile' : supabase && !userId ? 'Sign in to Interoom' : 'Choose a display name'} close={() => { setModal(null); setAuthNotice(''); }}>
         <AuthForm key={`${userId}:${Boolean(profile)}:${recovery}:${authMode}`} initialMode={authMode} initialNotice={authNotice} recovery={recovery} metadata={sessionUser?.user_metadata}
-          userId={userId} profile={profile} registration={registration} onSaved={handleProfileSaved} onSignOut={signOut}
+          userId={userId} profile={profile} registration={registration} invitation={invitation} onClearInvitation={forgetInvitation} onSaved={handleProfileSaved} onSignOut={signOut}
+          onInvite={canMessage ? () => setModal('invite') : undefined}
           onWelcome={() => { setModal(null); navigate(null, 'welcome'); }} />
+      </Modal>}
+      {modal === 'invite' && canMessage && <Modal title="Invite friends" close={() => setModal(null)}>
+        <InvitationDashboard key={userId} admin={admin} />
       </Modal>}
       {(modal === 'compose' || modal?.campus) && <Compose selectedRoom={modal?.campus?.room_id ?? roomId}
         campus={modal?.campus} close={() => setModal(null)} onPosted={post => {

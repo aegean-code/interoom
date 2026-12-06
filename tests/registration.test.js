@@ -348,3 +348,37 @@ test('public institution discovery searches cities and countries and labels part
   assert.deepEqual(await search('%'), []);
   await denied(() => as(null, "select public.social_globe_places('KG')"));
 });
+
+test('invitations attribute only first completed registrations, suppress aliases and count verified students privately', async () => {
+  const invite = n => rpc(n, 'select public.member_invitation_dashboard() as value');
+  const first = await invite(1);
+  assert.deepEqual(await invite(1), first);
+  assert.notEqual((await invite(3)).code, first.code);
+  await denied(() => invite(null));
+  await denied(() => as(1, 'select * from interoom_private.member_referrals'));
+  await denied(() => as(3, 'select public.member_invitation_admin_summary()'));
+  const school = (await as(null, "select * from public.search_institutions('KG','bishkek')"))[0];
+  const apply = (n, code = first.code, country = 'KG') => as(n, `select public.registration_save_invited(
+    'Referred Student', null, $1, $2, null, null, null, null, false, $3)`, [country, school.id, code]);
+
+  await addIdentity(91, 'google');
+  await addIdentity(92, 'email', false);
+  await db.query("update auth.users set email = 'A.Lias+one@gmail.com' where id=$1", [user(91)]);
+  await db.query("update auth.users set email = 'alias+two@googlemail.com' where id=$1", [user(92)]);
+  await invalid(() => apply(91, first.code, 'ZZ'));
+  await denied(() => apply(92));
+  await apply(91);
+  await apply(91, (await invite(3)).code);
+  await db.query('update auth.users set email_confirmed_at=now() where id=$1', [user(92)]);
+  await apply(92);
+  assert.deepEqual(await invite(1), first);
+  assert.equal((await db.query('select count(*)::int as total from interoom_private.member_referrals')).rows[0].total, 1);
+  assert.equal((await status(92)).complete, true);
+
+  for (const n of [91, 92]) {
+    await db.query('insert into public.student_verifications(user_id, school) values($1,$2)', [user(n), school.name]);
+  }
+  assert.equal((await invite(1)).successful, 1);
+  assert.equal((await invite(3)).successful, 0);
+  assert.equal((await invite(91)).successful, 0);
+});
