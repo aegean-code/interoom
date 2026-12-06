@@ -502,7 +502,7 @@ function Post({ post, refresh, update, onRoom, campus, studyGroup, initiallyExpa
   );
 }
 
-function Feed({ roomId, member, onRoom, postId, markRoomRead, memberships, canSave, campus, studyGroup, ...actions }) {
+function Feed({ roomId, member, onRoom, postId, markRoomRead, memberships, canSave, campus, studyGroup, initialSort = 'latest', ...actions }) {
   const [page, setPage] = useState(0);
   const [cursors, setCursors] = useState([]);
   const [filter, setFilter] = useState('recent');
@@ -510,7 +510,7 @@ function Feed({ roomId, member, onRoom, postId, markRoomRead, memberships, canSa
   const [term, setTerm] = useState('');
   const [searchRoom, setSearchRoom] = useState('');
   const [searchSort, setSearchSort] = useState('relevance');
-  const [feedSort, setFeedSort] = useState('latest');
+  const [feedSort, setFeedSort] = useState(initialSort);
   const searching = Boolean(term && !postId);
   const cursor = cursors[page - 1];
   function resetPage() {
@@ -680,7 +680,7 @@ function App() {
   const [profileRetry, setProfileRetry] = useState(0);
   const [route, setRoute] = useState(() => currentRoute(window.location));
   const { roomId, view, groupId = null, conversationId = null, postId = null, countryCode = null, cityId = null, schoolName = null,
-    editProfile = false, editDetails = false, showRecommendations = false, institutionId = null } = route;
+    editProfile = false, editDetails = false, showRecommendations = false, institutionId = null, sort = null } = route;
   const [recovery, setRecovery] = useState(false);
   const [invitation, setInvitation] = useState(null);
   const [authMode, setAuthMode] = useState('login');
@@ -973,7 +973,12 @@ function App() {
             ) : view === 'welcome' ? canMessage ? (
               <GettingStarted key={userId} userId={userId} profile={profile} institutionId={registration?.institution?.id}
                 memberships={memberships} editProfile={() => navigate(null, 'members', null, null, null, { editDetails: true })}
-                openCampus={openCampus} openRecommendations={() => navigate(null, 'members', null, null, null, { showRecommendations: true })}
+                openCampus={openCampus} openInvites={() => setModal('invite')} openStudyGroups={() => openStudyGroup(null)}
+                openPopular={() => {
+                  navigate(null, 'posts', null, null, null, { sort: 'popular' });
+                  requestAnimationFrame(() => document.getElementById('conversations')?.focus());
+                }}
+                openRecommendations={() => navigate(null, 'members', null, null, null, { showRecommendations: true })}
                 openRooms={() => { navigate(null); requestAnimationFrame(() => document.getElementById('room-directory')?.focus()); }}
                 onSkip={() => navigate(null)} />
             ) : <section className="signin-state"><h1>Getting started</h1><button className="primary" onClick={requireProfile}>Sign in or complete profile</button></section>
@@ -1000,7 +1005,7 @@ function App() {
           {notice && <p className="demo-note" role="status">{notice}</p>}
 
           <div className="below">
-            <section id="conversations" className="main-column" aria-label={view === 'chat' ? 'Room chat' : 'Discussion feed'}>
+            <section id="conversations" className="main-column" tabIndex={-1} aria-label={view === 'chat' ? 'Room chat' : 'Discussion feed'}>
               <div className="feed-toolbar">
                 {room ? (
                   <div className="view-switch">
@@ -1013,7 +1018,7 @@ function App() {
               {view === 'chat' ? (
                 <Chat key={roomId} roomId={roomId} member={member} markRoomRead={notifications.readRoom} {...actions} />
               ) : (
-                <Feed key={`${userId}:${roomId}:${revision}:${postId}`} roomId={roomId} postId={postId} member={member} memberships={memberships} canSave={canMessage} onRoom={navigate} markRoomRead={notifications.readRoom} {...actions} />
+                <Feed key={`${userId}:${roomId}:${revision}:${postId}:${sort}`} initialSort={sort ?? 'latest'} roomId={roomId} postId={postId} member={member} memberships={memberships} canSave={canMessage} onRoom={navigate} markRoomRead={notifications.readRoom} {...actions} />
               )}
             </section>
 

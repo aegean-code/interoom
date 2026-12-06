@@ -90,3 +90,10 @@ test('study group discussion links keep the group scope on the main domain', () 
   assert.deepEqual(currentRoute(url), { roomId: null, view: 'study-groups', groupId: group, postId: post });
   assert.deepEqual(currentRoute(new URL('https://interoom.org/?view=study-groups&group=bad&post=' + post)), { roomId: null, view: 'study-groups' });
 });
+
+test('the welcome link opens the popular discussion feed and survives reload', () => {
+  const local = new URL('http://localhost:3000');
+  const url = new URL(roomUrl(null, 'posts', local, false, null, null, null, { sort: 'popular' }));
+  assert.deepEqual(currentRoute(url), { roomId: null, view: 'posts', sort: 'popular' });
+  assert.deepEqual(currentRoute(new URL('/?sort=unknown', local)), { roomId: null, view: 'posts' });
+});

@@ -42,6 +42,7 @@ export function currentRoute(location) {
   if (query.get('view') === 'messages') return { roomId: null, view: 'messages', conversationId: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(query.get('conversation') || '') ? query.get('conversation') : null };
   const view = query.get('view');
   const postId = query.get('post');
+  const sort = query.get('sort');
   if (standaloneViews.includes(view)) {
     const institutionId = query.get('institution');
     const groupId = query.get('group');
@@ -58,10 +59,11 @@ export function currentRoute(location) {
   return {
     roomId: room || (Object.hasOwn(roomById, requestedRoom) ? requestedRoom : null),
     view: query.get('view') === 'chat' || (room && !query.has('view')) ? 'chat' : 'posts',
+    ...(!postId && ['popular', 'trending'].includes(sort) ? { sort } : {}),
     ...(uuid.test(postId ?? '') ? { postId } : {}),
   };
 }
-export function roomUrl(roomId, view, location, subdomainsEnabled, conversationId = null, postId = null, countryCode = null, { cityId, schoolName, editProfile, institutionId, editDetails, showRecommendations, groupId } = {}) {
+export function roomUrl(roomId, view, location, subdomainsEnabled, conversationId = null, postId = null, countryCode = null, { cityId, schoolName, editProfile, institutionId, editDetails, showRecommendations, groupId, sort } = {}) {
   const params = new URLSearchParams();
   if (view === 'chat' || view === 'messages' || standaloneViews.includes(view)) params.set('view', view);
   if (countryViews.includes(view)) {
@@ -81,6 +83,7 @@ export function roomUrl(roomId, view, location, subdomainsEnabled, conversationI
     if (uuid.test(postId ?? '')) params.set('post', postId);
   }
   if (view === 'messages' && conversationId) params.set('conversation', conversationId);
+  if (view === 'posts' && ['popular', 'trending'].includes(sort)) params.set('sort', sort);
   if (view === 'posts' && postId) { params.set('view', 'posts'); params.set('post', postId); }
   const production = isInteroomHost(location.hostname) && subdomainsEnabled;
   if (!production && roomId) params.set('room', roomId);
