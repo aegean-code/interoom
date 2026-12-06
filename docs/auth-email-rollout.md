@@ -1,5 +1,15 @@
 # Authentication email delivery
 
+## Production check — 6 December 2026
+
+The live site serves Interoom 2.1 from `main` commit `78e6560` on Vercel deployment `dpl_AxBfpTAjUqCYszMjtrHcDXXVWN3y` in the READY state. Supabase project `evyqadbtwefuwmeeaaph` reports that email signup and Google sign-in are enabled and that email confirmation is required. The signup, verification, recovery, and Google callback screens loaded in Chromium. Synthetic callback errors showed safe recovery instructions. These checks establish the public routes and UI behavior. The current redirect allowlist, configured SMTP transport and rate limits still require dashboard access.
+
+The public `interoom.org` DNS zone uses GoDaddy nameservers `ns61.domaincontrol.com` and `ns62.domaincontrol.com`. Public lookups returned NXDOMAIN for `resend._domainkey.auth.interoom.org` TXT and for both `send.auth.interoom.org` TXT and MX. Resend requires account sign-in to see its current DKIM value, return-path host, SPF value, and MX destination and priority. GoDaddy requires sign-in to update the existing zone. The last documented Resend verification failed and the current verification status requires confirmation in Resend.
+
+A review of the recent Supabase Auth logs found no email rate-limit or SMTP indicators in the queried 24-hour window. The November production 429s remain documented below. Production email delivery, confirmation, resend, recovery, and the Interoom 2.1 Google referral callback still require controlled-account checks. Production DNS and Auth settings were untouched during this check.
+
+To resume, open **Resend → Domains → auth.interoom.org** and **GoDaddy → interoom.org → DNS** using the owning accounts. Compare the exact three provider records against the zone, add the required entries, recheck public DNS, and verify the domain from Resend. After Resend confirms verification, use the domain-scoped sending credential in the existing Supabase project's **Authentication → Emails → SMTP Settings**. Enter the credential directly in the protected settings. Then confirm the exact production callbacks in **URL Configuration**, check the email quota and resend interval, and use the designated test inboxes for the checklist below.
+
 ## Status
 
 Prepared against the existing Interoom repository and Supabase project. This change does not require database migrations or account rewrites. Google sign-in and the authentication UI can be released independently of the still-pending SMTP transport change.
