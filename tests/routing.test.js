@@ -81,3 +81,12 @@ test('private Campus post links retain the Campus rather than resolving as publi
   const url = roomUrl(null, 'campus', location, true, null, postId, null, { institutionId });
   assert.deepEqual(currentRoute(new URL(url)), { roomId: null, view: 'campus', institutionId, postId });
 });
+
+test('study group discussion links keep the group scope on the main domain', () => {
+  const group = '00000000-0000-4000-8000-000000000022';
+  const post = '00000000-0000-4000-8000-000000000033';
+  const url = new URL(roomUrl(null, 'study-groups', new URL('https://study.interoom.org'), true, null, post, null, { groupId: group }));
+  assert.equal(url.host, 'www.interoom.org');
+  assert.deepEqual(currentRoute(url), { roomId: null, view: 'study-groups', groupId: group, postId: post });
+  assert.deepEqual(currentRoute(new URL('https://interoom.org/?view=study-groups&group=bad&post=' + post)), { roomId: null, view: 'study-groups' });
+});

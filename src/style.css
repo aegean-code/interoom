@@ -411,3 +411,11 @@ dialog::backdrop { background: #29242c66; }
 .poll-status { margin: 0; font-size: .85rem; }
 .poll-answer { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: .6rem; align-items: center; padding: .5rem .65rem; border: 1px solid var(--line); border-radius: .4rem; overflow-wrap: anywhere; }
 .post-poll .text-button, .poll-fields .text-button { justify-self: start; }
+
+.study-groups { max-width: 52rem; display: grid; gap: 1rem; }
+.study-groups > .view-switch { justify-self: start; }
+.study-tags { display: flex; flex-wrap: wrap; gap: .35rem; padding: 0; margin: .45rem 0; list-style: none; }
+.study-tags li { padding: .2rem .55rem; border: 1px solid var(--line); border-radius: .35rem; font-size: .85rem; overflow-wrap: anywhere; }
+.study-description, .study-title { overflow-wrap: anywhere; }
+.study-title { display: inline; text-align: left; }
+.study-access { font-size: .9rem; }

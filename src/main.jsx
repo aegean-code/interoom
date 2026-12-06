@@ -1,7 +1,7 @@
 import React, { lazy, Suspense, useCallback, useEffect, useId, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
-  ArrowLeft, ArrowRight, ArrowUpRight, Bookmark, Compass, Flag, Globe2, GraduationCap, Hash, Heart, ShieldCheck,
+  ArrowLeft, ArrowRight, ArrowUpRight, BookOpen, Bookmark, Compass, Flag, Globe2, GraduationCap, Hash, Heart, ShieldCheck,
   Mail, Menu, MessageCircle, Pause, Pin, Play, Plus, School, Search, Send, Trash2, Users, X,
 } from 'lucide-react';
 import {
@@ -13,10 +13,11 @@ import { postFeedPageSize } from './posts';
 import { newPoll, PollFields, PostPoll } from './polls';
 import { PostImagePicker, PostImages, uploadPostImage } from './post-images';
 import { roomById, rooms } from './rooms';
-import { campusIdFromRoom, currentRoute, roomUrl } from './routing';
+import { campusIdFromRoom, currentRoute, roomUrl, studyGroupIdFromRoom } from './routing';
 import { Status, useAction, useResource } from './async-ui';
 import { CampusPage } from './campus';
 import { campusApi } from './campus-api';
+import { StudyGroupsPage, StudyResourceText, moderateStudyPost } from './study-groups';
 import { GettingStarted } from './getting-started';
 import { AmbassadorBadge, AmbassadorDirectory } from './ambassadors';
 import { AccountBadges, MemberBadges } from './badges';
@@ -227,7 +228,7 @@ function AuthForm({ userId, profile, registration, metadata, recovery, initialMo
   </form>;
 }
 
-function Compose({ selectedRoom, campus, close, onPosted }) {
+function Compose({ selectedRoom, space, close, onPosted }) {
   const [roomId, setRoomId] = useState(selectedRoom || 'general');
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
@@ -270,7 +271,7 @@ function Compose({ selectedRoom, campus, close, onPosted }) {
 
   return <Modal title="New post" close={close} busy={pending}>
     <form className="dialog-form post-compose" onSubmit={submit} aria-busy={pending || preparing}>
-      {campus ? <p>Posting in <strong>{campus.name}</strong></p> : <label>Post to<select value={roomId} disabled={pending} onChange={event => setRoomId(event.target.value)}>
+      {space ? <p>Posting in <strong>{space.name}</strong></p> : <label>Post to<select value={roomId} disabled={pending} onChange={event => setRoomId(event.target.value)}>
         {rooms.map(room => <option key={room.id} value={room.id}>{room.name}</option>)}
       </select></label>}
       <label>Title (optional)
@@ -432,8 +433,9 @@ function Replies({ post, onReplyChange, ...actions }) {
   </section>;
 }
 
-function Post({ post, refresh, update, onRoom, campus, initiallyExpanded = false, canSave, savedFeed, ...actions }) {
+function Post({ post, refresh, update, onRoom, campus, studyGroup, initiallyExpanded = false, canSave, savedFeed, ...actions }) {
   const [expanded, setExpanded] = useState(initiallyExpanded);
+  const [confirmHide, setConfirmHide] = useState(false);
   const postElement = useRef(null);
   const repliesId = useId();
   const updatePoll = useCallback(poll => update(post.id, current => ({ ...current, poll })), [post.id, update]);
@@ -442,15 +444,23 @@ function Post({ post, refresh, update, onRoom, campus, initiallyExpanded = false
   }, [initiallyExpanded]);
   const { run, pending, error } = useAction();
 
+  function moderate(action) {
+    run(async () => {
+      await moderateStudyPost(studyGroup.id, post.id, action);
+      setConfirmHide(false);
+      await refresh();
+    }, 'Couldn’t update this discussion. Try again.');
+  }
+
   return (
     <article className="post" ref={postElement}>
       <div className="entry-head">
         <Author entry={post} />
-        {campus ? (post.campus_pinned_at && <span className="campus-pinned-label"><Pin size={14} aria-hidden="true" /> Announcement</span>)
+        {(campus || studyGroup) ? (post.campus_pinned_at && <span className="campus-pinned-label"><Pin size={14} aria-hidden="true" /> {studyGroup ? 'Pinned discussion' : 'Announcement'}</span>)
           : <button className="room-tag" onClick={() => onRoom(post.room_id)}><Hash size={14} />{roomById[post.room_id]?.name ?? 'Campus'}</button>}
       </div>
       {post.title && <h3 className="post-title">{post.title}</h3>}
-      <p className="post-body">{post.body}</p>
+      <p className="post-body">{studyGroup ? <StudyResourceText body={post.body} /> : post.body}</p>
       <PostImages images={post.post_images} />
       {post.poll && <PostPoll postId={post.id} poll={post.poll} onUpdate={updatePoll} />}
       <div className="post-actions">
@@ -474,8 +484,16 @@ function Post({ post, refresh, update, onRoom, campus, initiallyExpanded = false
           await campusApi.pin(campus.room_id, post);
           await refresh();
         }, 'Couldn’t update this announcement. Try again.')}><Pin size={17} aria-hidden="true" />{post.campus_pinned_at ? 'Unpin announcement' : 'Pin as announcement'}</button>}
+        {studyGroup?.can_manage && <>
+          <button type="button" disabled={pending} onClick={() => moderate(post.campus_pinned_at ? 'unpin' : 'pin')}><Pin size={17} />{post.campus_pinned_at ? 'Unpin discussion' : 'Pin discussion'}</button>
+          <button type="button" disabled={pending} aria-expanded={confirmHide} onClick={() => setConfirmHide(value => !value)}>Hide discussion</button>
+        </>}
         <EntryControls entry={post} table="posts" onDelete={refresh} {...actions} />
       </div>
+      {confirmHide && <div className="dialog-actions">
+        <span>This discussion will be hidden from the group.</span>
+        <button type="button" className="text-button danger" disabled={pending} onClick={() => moderate('hide')}>Confirm hide</button>
+      </div>}
       {error && <p className="error" role="alert">{error}</p>}
       <div id={repliesId} hidden={!expanded}>{expanded && <Replies post={post} onReplyChange={delta => {
         if (delta) update(post.id, current => ({ ...current, replyCount: Math.max(0, current.replyCount + delta) }));
@@ -484,7 +502,7 @@ function Post({ post, refresh, update, onRoom, campus, initiallyExpanded = false
   );
 }
 
-function Feed({ roomId, member, onRoom, postId, markRoomRead, memberships, canSave, campus, ...actions }) {
+function Feed({ roomId, member, onRoom, postId, markRoomRead, memberships, canSave, campus, studyGroup, ...actions }) {
   const [page, setPage] = useState(0);
   const [cursors, setCursors] = useState([]);
   const [filter, setFilter] = useState('recent');
@@ -508,7 +526,7 @@ function Feed({ roomId, member, onRoom, postId, markRoomRead, memberships, canSa
   }, [query]);
   const savedFeed = filter === 'saved';
   const joinedFeed = filter === 'joined';
-  const campusFeed = Boolean(campus);
+  const scopedFeed = Boolean(campus || studyGroup);
   const load = useCallback(signal => {
     if (!member) return Promise.resolve([]);
     return getFeedPage(roomId || (searching ? searchRoom : '') || null, {
@@ -516,7 +534,7 @@ function Feed({ roomId, member, onRoom, postId, markRoomRead, memberships, canSa
     });
   }, [member, roomId, postId, page, searching, searchRoom, term, filter, searchSort, feedSort, cursor]);
   const resource = useResource(load);
-  useRoomReadMarker(!query && !postId && !campusFeed && !page && feedSort === 'latest' ? roomId : null, 'posts',
+  useRoomReadMarker(!query && !postId && !scopedFeed && !page && feedSort === 'latest' ? roomId : null, 'posts',
     resource.error ? null : resource.items?.[0]?.id, markRoomRead);
   const pageSize = postId ? null : postFeedPageSize;
   const posts = pageSize ? resource.items?.slice(0, pageSize) : resource.items;
@@ -524,7 +542,7 @@ function Feed({ roomId, member, onRoom, postId, markRoomRead, memberships, canSa
     items.map(post => post.id === id ? transform(post) : post)), [resource.update]);
 
   function nextPage() {
-    if (feedSort === 'latest' && !searching && !campusFeed && posts?.length) {
+    if (feedSort === 'latest' && !searching && !scopedFeed && posts?.length) {
       const { id, created_at } = posts.at(-1);
       setCursors(previous => [...previous.slice(0, page), { id, created_at }]);
     }
@@ -566,7 +584,7 @@ function Feed({ roomId, member, onRoom, postId, markRoomRead, memberships, canSa
       <Status resource={resource} loading={searching ? 'Searching posts…' : 'Loading posts…'} />
       {postId && <button className="text-button" onClick={() => onRoom(roomId, 'posts')}>All posts in this room</button>}
       {posts?.length === 0 && <p className="state" role="status">{emptyMessage}</p>}
-      {posts?.map(post => <Post key={post.id} post={post} refresh={resource.refresh} onRoom={onRoom} campus={campus} initiallyExpanded={Boolean(postId)}
+      {posts?.map(post => <Post key={post.id} post={post} refresh={resource.refresh} onRoom={onRoom} campus={campus} studyGroup={studyGroup} initiallyExpanded={Boolean(postId)}
         canSave={canSave} savedFeed={savedFeed} update={update} {...actions} />)}
       {pageSize && (page > 0 || resource.items?.length > pageSize) && <nav className="pagination" aria-label="Post pages">
         <button className="text-button" disabled={page === 0} onClick={() => setPage(value => value - 1)}>Previous</button>
@@ -661,7 +679,7 @@ function App() {
   const [profileLoading, setProfileLoading] = useState(true);
   const [profileRetry, setProfileRetry] = useState(0);
   const [route, setRoute] = useState(() => currentRoute(window.location));
-  const { roomId, view, conversationId = null, postId = null, countryCode = null, cityId = null, schoolName = null,
+  const { roomId, view, groupId = null, conversationId = null, postId = null, countryCode = null, cityId = null, schoolName = null,
     editProfile = false, editDetails = false, showRecommendations = false, institutionId = null } = route;
   const [recovery, setRecovery] = useState(false);
   const [invitation, setInvitation] = useState(null);
@@ -682,7 +700,7 @@ function App() {
   const needsOnboarding = registration?.required && !registration.complete;
   const room = roomById[roomId];
   const helpView = isHelpView(view);
-  const specialView = helpView || ['ambassadors', 'admin', 'messages', 'members', 'verification', 'globe', 'campus', 'welcome'].includes(view);
+  const specialView = helpView || ['ambassadors', 'admin', 'messages', 'members', 'verification', 'globe', 'campus', 'welcome', 'study-groups'].includes(view);
   const activityUserId = sessionUser?.email_confirmed_at && !sessionUser.is_anonymous ? userId : null;
   const canMessage = Boolean(member && sessionUser?.email_confirmed_at && profile);
   const needsMemberships = !specialView || view === 'welcome';
@@ -784,8 +802,13 @@ function App() {
   }, [userId, profileRetry]);
 
   function navigate(nextRoom, nextView = 'posts', nextConversation = null, nextPost = null, nextCountry = null, place) {
+    const studyGroupId = studyGroupIdFromRoom(nextRoom);
     const campusId = campusIdFromRoom(nextRoom);
-    if (campusId) {
+    if (studyGroupId) {
+      nextRoom = null;
+      nextView = 'study-groups';
+      place = { groupId: studyGroupId };
+    } else if (campusId) {
       nextRoom = null;
       nextView = 'campus';
       place = { institutionId: campusId };
@@ -795,8 +818,10 @@ function App() {
     window.history.pushState(null, '', destination.href);
     setRoute({ ...currentRoute(destination), roomId: nextRoom, view: nextView });
     setMobile(false);
-    if (['globe', 'campus', 'welcome'].includes(nextView) || nextCountry || place?.editProfile || place?.editDetails || place?.showRecommendations) window.scrollTo(0, 0);
+    if (['globe', 'campus', 'welcome', 'study-groups'].includes(nextView) || nextCountry || place?.editProfile || place?.editDetails || place?.showRecommendations) window.scrollTo(0, 0);
   }
+
+  function openStudyGroup(id) { navigate(null, 'study-groups', null, null, null, { groupId: id }); }
 
   function openCampus(id) { navigate(null, 'campus', null, null, null, { institutionId: id }); }
 
@@ -897,6 +922,8 @@ function App() {
           <button className={view === 'verification' ? 'current' : ''} aria-current={view === 'verification' ? 'page' : undefined} onClick={() => navigate(null, 'verification')}><ShieldCheck size={18} /> Student verification</button>
           {admin && <button className={view === 'admin' ? 'current' : ''} aria-current={view === 'admin' ? 'page' : undefined} onClick={() => navigate(null, 'admin')}><ShieldCheck size={18} /> Admin panel</button>}
           <p className="nav-label">Rooms</p>
+          <button className={view === 'study-groups' ? 'current' : ''} aria-current={view === 'study-groups' ? 'page' : undefined}
+            onClick={() => openStudyGroup(null)}><BookOpen size={17} /> Study groups</button>
           {rooms.map(item => (
             <button key={item.id} className={roomId === item.id ? 'current' : ''} aria-current={roomId === item.id ? 'page' : undefined} onClick={() => navigate(item.id)}>
               <Hash size={17} />{item.name}<UnreadBadge count={roomUnread(item.id)} label="unread room updates" />
@@ -935,6 +962,13 @@ function App() {
                 userId={userId} admin={admin} notice={notice} renderDiscussion={(campus, feedVersion) => <section aria-label="Campus discussions">
                   <div className="campus-discussion-header"><h2>Discussions</h2><button className="primary" onClick={() => setModal({ campus })}><Plus size={17} /> New post</button></div>
                   <Feed key={`${campus.room_id}:${revision}:${feedVersion}:${postId}`} campus={campus} roomId={campus.room_id} postId={postId} member canSave onRoom={navigate} {...actions} />
+                </section>} />
+            ) : view === 'study-groups' ? (
+              <StudyGroupsPage key={`${userId}:${groupId}`} groupId={groupId} eligible={canMessage} signIn={requireProfile} onOpen={openStudyGroup}
+                report={setModal} renderDiscussion={group => <section aria-label="Study group discussions">
+                  <div className="campus-discussion-header"><h2>Discussions</h2><button className="primary" onClick={() => setModal({ studyGroup: group })}><Plus size={17} /> New post</button></div>
+                  <Feed key={`${group.room_id}:${revision}:${postId}`} studyGroup={group} roomId={group.room_id} postId={postId}
+                    member canSave onRoom={navigate} {...actions} />
                 </section>} />
             ) : view === 'welcome' ? canMessage ? (
               <GettingStarted key={userId} userId={userId} profile={profile} institutionId={registration?.institution?.id}
@@ -1008,12 +1042,12 @@ function App() {
       {modal === 'invite' && canMessage && <Modal title="Invite friends" close={() => setModal(null)}>
         <InvitationDashboard key={userId} admin={admin} />
       </Modal>}
-      {(modal === 'compose' || modal?.campus) && <Compose selectedRoom={modal?.campus?.room_id ?? roomId}
-        campus={modal?.campus} close={() => setModal(null)} onPosted={post => {
+      {(modal === 'compose' || modal?.campus || modal?.studyGroup) && <Compose selectedRoom={modal?.campus?.room_id ?? modal?.studyGroup?.room_id ?? roomId}
+        space={modal?.campus ?? modal?.studyGroup} close={() => setModal(null)} onPosted={post => {
           navigate(post.room_id, 'posts', null, post.id);
           setRevision(value => value + 1);
         }} />}
-      {modal?.kind && <Modal title={modal.kind === 'user' ? 'Report member' : `Report ${modal.kind}`} close={() => setModal(null)}>
+      {modal?.kind && <Modal title={modal.kind === 'user' ? 'Report member' : modal.kind === 'study_group' ? 'Report study group' : `Report ${modal.kind}`} close={() => setModal(null)}>
         <ReportForm report={modal} onSent={() => { setModal(null); setNotice('Report sent.'); }} />
       </Modal>}
     </div></AvatarProvider>
