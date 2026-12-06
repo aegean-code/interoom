@@ -348,3 +348,60 @@ test('public institution discovery searches cities and countries and labels part
   assert.deepEqual(await search('%'), []);
   await denied(() => as(null, "select public.social_globe_places('KG')"));
 });
+
+test('invitations attribute only first completed registrations, suppress aliases and count verified students privately', async () => {
+  const invite = n => rpc(n, 'select public.member_invitation_dashboard() as value');
+  const first = await invite(1);
+  assert.deepEqual(await invite(1), first);
+  assert.notEqual((await invite(3)).code, first.code);
+  await denied(() => invite(null));
+  await denied(() => as(1, 'select * from interoom_private.member_referrals'));
+  await denied(() => as(3, 'select public.member_invitation_admin_summary()'));
+  const school = (await as(null, "select * from public.search_institutions('KG','bishkek')"))[0];
+  const apply = (n, code = first.code, country = 'KG') => as(n, `select public.registration_save_invited(
+    'Referred Student', null, $1, $2, null, null, null, null, false, $3)`, [country, school.id, code]);
+
+  await addIdentity(91, 'google');
+  await addIdentity(92, 'email', false);
+  await db.query("update auth.users set email = 'A.Lias+one@gmail.com' where id=$1", [user(91)]);
+  await db.query("update auth.users set email = 'alias+two@googlemail.com' where id=$1", [user(92)]);
+  await invalid(() => apply(91, first.code, 'ZZ'));
+  await denied(() => apply(92));
+  await apply(91);
+  await apply(91, (await invite(3)).code);
+  await db.query('update auth.users set email_confirmed_at=now() where id=$1', [user(92)]);
+  await apply(92);
+  assert.deepEqual(await invite(1), first);
+  assert.equal((await db.query('select count(*)::int as total from interoom_private.member_referrals')).rows[0].total, 1);
+  assert.equal((await status(92)).complete, true);
+
+  for (const n of [91, 92]) {
+    await db.query('insert into public.student_verifications(user_id, school) values($1,$2)', [user(n), school.name]);
+  }
+  assert.equal((await invite(1)).successful, 1);
+  assert.equal((await invite(3)).successful, 0);
+  assert.equal((await invite(91)).successful, 0);
+});
+
+test('the 2.1 institution batch passes server preview and stays private until a location is approved', async () => {
+  const { parseInstitutionCsv } = await import('../src/institution-csv.js');
+  const csv = await readFile(new URL('../docs/data/interoom-2.1-institutions.csv', import.meta.url), 'utf8');
+  const entries = parseInstitutionCsv(csv);
+  assert.equal(entries.length, 100);
+  const input = JSON.stringify(entries);
+  const upload = apply => rpc(1, 'select public.institution_admin_import($1,$2) as value', [input, apply]);
+  const preview = await upload(false);
+  assert.deepEqual(preview.filter(item => item.status !== 'ready'), []);
+  assert.equal((await upload(true)).filter(item => item.status === 'accepted').length, entries.length);
+  assert.equal((await upload(false)).filter(item => item.status === 'rejected').length, entries.length);
+  assert.deepEqual(await as(null, "select id from public.search_institutions('SG','Dulwich')"), []);
+  const [campus] = await rpc(1, "select public.campus_admin_list('Dulwich',false,0) as value");
+  assert.equal(campus.listed, false);
+  assert.equal(campus.location_verified_at, null);
+  const entry = entries.find(item => item.name.includes('Dulwich'));
+  await rpc(1, "select public.institution_admin_save($1,$2,$3,'verify',true) as value",
+    [entry, campus.id, campus.location_version]);
+  const places = await rpc(1, "select public.social_globe_places('SG') as value");
+  const point = places.flatMap(place => place.campuses).find(item => item.id === campus.id);
+  assert.deepEqual(point?.coordinates, [Number(entry.longitude), Number(entry.latitude)]);
+});

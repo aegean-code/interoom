@@ -24,6 +24,6 @@ export function createNotificationsApi(client) {
 }
 
 export function notificationLabel(notice) {
-  const action = { dm: 'sent you a private message', reply: 'sent you a reply', reaction: 'liked your post', mention: 'mentioned you', friend_request: 'sent you a friend request', friend_accepted: 'accepted your friend request' }[notice.kind] || 'shared an update';
+  const action = { dm: 'sent you a private message', reply: 'sent you a reply', reaction: 'liked your post', mention: 'mentioned you', friend_request: 'sent you a friend request', friend_accepted: 'accepted your friend request', study_request: 'asked to join your study group', study_approved: 'approved your study group request' }[notice.kind] || 'shared an update';
   return `${notice.name || 'A member'} ${action}`;
 }

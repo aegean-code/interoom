@@ -304,3 +304,143 @@ test('one feed request returns only visible cards and keeps Latest pages stable 
   assert.equal(next[0].id, first[30].id);
   assert.equal(new Set([...first.slice(0, 30), ...next].map(item => item.id)).size, 35);
 });
+
+test('community polls are atomic posts with private ballots, movable votes, and server-enforced deadlines', async () => {
+  const publish = (n, target, requestId, options = ['Library', 'Online']) => rpc(n,
+    "select public.publish_poll($1,$2,null,'Where should we study?',null,$3,24) as value", [requestId, target, options]);
+  const poll = (n, target) => rpc(n, 'select public.post_poll_state($1) as value', [target]);
+  const cast = (n, target, option) => rpc(n, 'select public.vote_on_post_poll($1,$2) as value', [target, option]);
+  await assert.rejects(() => publish(6, 'general', id(71), ['Same', 'same']), { code: '22023' });
+  assert.equal((await as(6, "select id from public.posts where body='Where should we study?'")).length, 0);
+  const post = await publish(6, 'general', id(72));
+  assert.deepEqual(await publish(6, 'general', id(72)), post);
+  await as(6, 'select public.dm_set_block($1,true)', [id(9)]);
+  assert.equal(await poll(9, post.id), null);
+  await assert.rejects(() => cast(9, post.id, 1), denied);
+  await as(6, 'select public.dm_set_block($1,false)', [id(9)]);
+  const start = await poll(7, post.id);
+  assert.deepEqual(start.options, ['Library', 'Online']);
+  assert.equal(start.counts, null);
+  assert.equal(start.choice, null);
+  await assert.rejects(() => cast(7, post.id, 3), denied);
+  await assert.rejects(() => as(7,
+    'insert into public.post_poll_votes(post_id,voter_id,choice) values($1,$2,1)', [post.id, id(8)]), denied);
+  assert.deepEqual((await cast(7, post.id, 1)).counts, [1, 0]);
+  assert.deepEqual((await cast(8, post.id, 2)).counts, [1, 1]);
+  assert.deepEqual((await cast(7, post.id, 2)).counts, [0, 2]);
+  assert.deepEqual((await cast(7, post.id, 2)).counts, [0, 2]);
+  assert.deepEqual(await as(6, 'select voter_id from public.post_poll_votes where post_id=$1', [post.id]), []);
+  assert.equal((await poll(6, post.id)).counts, null);
+  const feed = await rpc(7, "select public.post_feed_with_badges('general','recent','latest',null,0,$1) as value", [post.id]);
+  assert.equal(feed[0].poll.choice, 2);
+  assert.deepEqual(feed[0].poll.counts, [0, 2]);
+  await db.query("update public.post_polls set closes_at=now()-interval '1 second' where post_id=$1", [post.id]);
+  assert.deepEqual((await poll(6, post.id)).counts, [0, 2]);
+  await assert.rejects(() => cast(7, post.id, 1), denied);
+  await assert.rejects(() => cast(9, post.id, 1), denied);
+  await assert.rejects(() => as(null, 'select public.post_poll_state($1)', [post.id], 'anon'), denied);
+  await db.query('update public.posts set moderated=true where id=$1', [post.id]);
+  assert.equal(await poll(7, post.id), null);
+  assert.deepEqual(await as(7, 'select counts from public.post_poll_totals where post_id=$1', [post.id]), []);
+});
+
+test('polls inherit Campus membership, blocking and moderation boundaries', async () => {
+  await request(7, room);
+  const queue = await rpc(1, 'select public.campus_applications($1,0) as value', [room]);
+  if (queue.some(item => item.user_id === id(7))) {
+    await reviewAccess(1, 7, queue.find(item => item.user_id === id(7)).version, 'approve');
+  }
+  await join(7, room);
+  const publish = n => rpc(n, "select public.publish_poll($1,$2,null,'Campus times?',null,array['Morning','Evening'],1) as value",
+    [id(73), room]);
+  const post = await publish(7);
+  const details = n => rpc(n, 'select public.post_poll_state($1) as value', [post.id]);
+  await assert.rejects(() => publish(9), denied);
+  assert.equal(await details(9), null);
+  await assert.rejects(() => as(9, 'select public.vote_on_post_poll($1,1)', [post.id]), denied);
+  assert.ok(await details(7));
+  await as(7, 'delete from public.room_memberships where room_id=$1', [room]);
+  assert.equal(await details(7), null);
+  await assert.rejects(() => as(7, 'select public.vote_on_post_poll($1,1)', [post.id]), denied);
+});
+
+test('study groups provide searchable metadata and gate private discussions, votes, media, and notices', async () => {
+  const create = (n, name, privateGroup) => rpc(n,
+    `select public.study_group_create($1, 'Students sharing revision resources and comparing approaches.', array['IB','Physics'], $2) as value`, [name, privateGroup]);
+  const groups = (n, group, search = '', own = false) => rpc(n, 'select public.study_group_directory($1,$2,$3,0) as value', [group, search, own]);
+  const change = (n, group, join) => as(n, 'select public.study_group_membership($1,$2)', [group, join]);
+  const requests = (n, group) => rpc(n, 'select public.study_group_requests($1,0) as value', [group]);
+  const moderate = (n, group, target, action) => as(n, 'select public.study_group_moderate_post($1,$2,$3)', [group, target, action]);
+  const publicId = await create(6, 'Physics study partners', false);
+  const privateId = await create(6, 'Physics assignment study group', true);
+  assert.equal((await groups(9, null, 'physics')).length, 2);
+  assert.deepEqual(await groups(9, null, 'physics', true), []);
+  const [detail] = await groups(9, privateId);
+  assert.deepEqual(Object.keys(detail).sort(), ['approval_required','can_discuss','can_manage','description','id','membership','name','room_id','tags']);
+  assert.equal(detail.can_discuss, false);
+  assert.equal(detail.membership, null);
+  const targetRoom = detail.room_id;
+  await assert.rejects(() => as(9, 'select * from interoom_private.study_group_members'), denied);
+  await assert.rejects(() => as(9, 'insert into public.room_memberships(room_id) values($1)', [targetRoom]), denied);
+  await assert.rejects(() => as(9, "insert into public.posts(room_id,body) values($1,'Unapproved')", [targetRoom]), denied);
+  await assert.rejects(() => requests(9, privateId), denied);
+  await change(9, publicId, true);
+  assert.equal((await groups(9, publicId))[0].can_discuss, true);
+  await change(9, publicId, false);
+  assert.equal((await groups(9, publicId))[0].can_discuss, false);
+  await change(9, privateId, true);
+  assert.equal((await groups(9, privateId))[0].membership, 'pending');
+  assert.equal((await groups(8, privateId))[0].membership, null);
+  const request = (await requests(6, privateId))[0];
+  const review = n => as(n, 'select public.study_group_review($1,$2,$3,true)', [privateId, id(9), request.requested_at]);
+  await assert.rejects(() => review(8), denied);
+  assert.ok((await rpc(6, 'select public.notice_inbox(0) as value')).items.some(n => n.kind === 'study_request' && n.room_id === targetRoom));
+  await review(6);
+  assert.equal((await groups(9, privateId))[0].can_discuss, true);
+  assert.ok((await rpc(9, 'select public.notice_inbox(0) as value')).items.some(n => n.kind === 'study_approved' && n.room_id === targetRoom));
+  await assert.rejects(() => as(9, "insert into public.messages(room_id,body) values($1,'No chat')", [targetRoom]), denied);
+
+  const firstPost = await rpc(6, "select public.publish_poll($1,$2,null,'Review session?',null,array['Newtonian','Quantum'],24) as value", [id(80), targetRoom]);
+  const [{ image }] = (await db.query('select public.post_image_reserve($1) as image', [id(6)])).rows;
+  await db.query('update public.post_images set ready_at=now() where id=$1', [image]);
+  const nextPost = await rpc(6, "select public.publish_post($1,$2,'Resources','Review the shared course notes',$3) as value", [id(81), targetRoom, [image]]);
+  assert.deepEqual(await as(8, 'select id from public.post_images where id=$1', [image]), []);
+  assert.deepEqual(await as(9, 'select id from public.post_images where id=$1', [image]), [{ id: image }]);
+  await as(9, "insert into public.replies(post_id,body) values($1,'Thanks for sharing @campus_member_8')", [firstPost.id]);
+  assert.ok((await rpc(6, 'select public.notice_inbox(0) as value')).items.some(n => n.kind === 'reply' && n.post_id === firstPost.id));
+  assert.ok(!(await rpc(8, 'select public.notice_inbox(0) as value')).items.some(n => n.room_id === targetRoom));
+  assert.deepEqual(await as(8, 'select id from public.posts where room_id=$1', [targetRoom]), []);
+  assert.deepEqual(await as(8, 'select id from public.replies where post_id=$1', [firstPost.id]), []);
+  assert.equal(await rpc(8, 'select public.post_poll_state($1) as value', [firstPost.id]), null);
+  assert.ok(await rpc(9, 'select public.post_poll_state($1) as value', [firstPost.id]));
+  assert.deepEqual(await rpc(9, "select public.post_feed_with_badges(null,'recent','latest',null,0,$1) as value", [firstPost.id]), []);
+  await assert.rejects(() => moderate(9, privateId, firstPost.id, 'pin'), denied);
+  await moderate(6, privateId, firstPost.id, 'pin');
+  const feed = await rpc(9, "select public.post_feed_with_badges($1,'recent','latest') as value", [targetRoom]);
+  assert.deepEqual(feed.map(p => p.id), [firstPost.id, nextPost.id]);
+
+  await as(9, "insert into public.reports(target_kind,target_id,reason) values ('post',$1,'Concern about a poll answer')", [firstPost.id]);
+  const reports = () => rpc(1, "select public.trust_admin_queue('report','all') as value");
+  assert.ok((await reports()).items.find(r => r.target_id === firstPost.id).body_snapshot.includes('Quantum'));
+  await as(8, "insert into public.reports(target_kind,target_id,reason) values ('study_group',$1,'Concern about this group')", [privateId]);
+  const groupReport = (await reports()).items.find(r => r.target_id === privateId);
+  assert.equal(groupReport.content_available, true);
+  await as(1, "select public.trust_review_report($1,$2,'hide','Valid moderation reason')", [groupReport.id, groupReport.version]);
+  assert.deepEqual(await groups(8, privateId), []);
+  assert.deepEqual(await as(9, 'select id from public.posts where room_id=$1', [targetRoom]), []);
+  await as(1, "select public.trust_review_report($1,$2,'restore','Content reviewed again')", [groupReport.id, groupReport.version + 1]);
+
+  await as(6, 'select public.dm_set_block($1,true)', [id(9)]);
+  assert.equal((await groups(9, privateId))[0].can_discuss, false);
+  assert.deepEqual(await as(9, 'select id from public.posts where room_id=$1', [targetRoom]), []);
+  assert.ok(!(await rpc(9, 'select public.notice_inbox(0) as value')).items.some(n => n.room_id === targetRoom));
+  await as(6, 'select public.dm_set_block($1,false)', [id(9)]);
+  await moderate(6, privateId, nextPost.id, 'hide');
+  assert.deepEqual(await as(9, 'select id from public.posts where id=$1', [nextPost.id]), []);
+  await change(9, privateId, false);
+  assert.equal((await groups(9, privateId))[0].can_discuss, false);
+  assert.ok(!(await rpc(9, 'select public.notice_inbox(0) as value')).items.some(n => n.room_id === targetRoom));
+  await change(6, privateId, false);
+  assert.deepEqual(await groups(8, privateId), []);
+  assert.equal((await db.query('select count(*)::int as total from public.posts where room_id=$1', [targetRoom])).rows[0].total, 2);
+});

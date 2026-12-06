@@ -1,12 +1,12 @@
 import React, { useCallback } from 'react';
-import { ArrowRight, BookOpen, Camera, Check, Hash, School, Users } from 'lucide-react';
+import { ArrowRight, BookOpen, Camera, Check, Hash, School, TrendingUp, UserPlus, Users } from 'lucide-react';
 import { useResource } from './async-ui';
 import { usePhotoPath } from './avatar';
 import { campusApi } from './campus-api';
 import { supabase } from './community';
 import './getting-started.css';
 
-export function GettingStarted({ userId, profile, institutionId, memberships, editProfile, openCampus, openRecommendations, openRooms, onSkip }) {
+export function GettingStarted({ userId, profile, institutionId, memberships, editProfile, openCampus, openRecommendations, openRooms, openInvites, openStudyGroups, openPopular, onSkip }) {
   const loadDetails = useCallback(async () => {
     const { data, error } = await supabase.from('member_details').select('interests,languages').eq('user_id', userId).maybeSingle();
     if (error) throw error;
@@ -23,6 +23,9 @@ export function GettingStarted({ userId, profile, institutionId, memberships, ed
     { label: hasPhoto ? 'Edit profile photo' : 'Add a profile photo', Icon: Camera, done: hasPhoto, action: editProfile },
     { label: hasDetails ? 'Edit interests and languages' : 'Choose interests and languages', Icon: BookOpen, done: hasDetails, action: editProfile },
     { label: community ? 'Open my school community' : 'Find my school community', Icon: School, done: community?.joined, action: () => openCampus(community?.institution_id) },
+    { label: 'Invite classmates', Icon: UserPlus, action: openInvites },
+    { label: 'Find a study group', Icon: BookOpen, action: openStudyGroups },
+    { label: 'Explore popular discussions', Icon: TrendingUp, action: openPopular },
     { label: 'Explore recommended students', Icon: Users, action: openRecommendations },
     { label: 'Browse discussion rooms', Icon: Hash, done: hasRoom, action: openRooms },
   ];

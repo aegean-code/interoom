@@ -361,3 +361,49 @@ Pending additive migrations, in repository order:
 9. `20261205185756_optional_profile_visibility.sql`
 
 Production deployment and these nine migrations are pending. Vercel needs the matching Supabase project's sensitive, server-only `SUPABASE_SECRET_KEY` (or the legacy `SUPABASE_SERVICE_ROLE_KEY`). The connected Supabase API exposes publishable keys only. Configure the matching variables for an isolated hosted preview if one is available, verify the image flows there, and apply only the new migrations in order before the combined merge. The production site and database schema remain unchanged.
+
+## Interoom 2.1 — Invite Friends (2026-12-06)
+
+Started from GitHub main `d3c1847` (PR #20). GitHub had no open pull requests at inspection. The nine 2.0 migrations in the preceding section are already present on hosted Supabase as `20261205191535` through `20261205191614`, matched by migration name. Do not replay those files against production.
+
+Invite Friends is in the Members page and account dialog. New invitees can opt out during their existing email or Google registration. The code survives the same-tab Google redirect and is carried in email signup metadata. It grants no permissions. The transactional registration endpoint only attributes a first, recent signup to a pre-existing, non-blocked inviter. It enforces unique invitees and deduplicates confirmed Gmail aliases. The dashboard exposes only counts and considers referrals successful after human student verification. Admins can inspect platform totals. No leaderboard, badge, identity disclosure, or mandatory invitation was added.
+
+Migration `20261206051256_member_invitations.sql` creates a private ledger and guarded RPCs. The focused Auth and isolated PostgreSQL registration tests, Vite build, and diff check passed. Hosted email and Google callbacks still require controlled-account smoke tests. No hosted writes or deployments were made.
+
+## Interoom 2.1 — Institution expansion (2026-12-06)
+
+Prepared `docs/data/interoom-2.1-institutions.csv` with 100 sourced campus candidates in 35 countries and territories. Forty-nine have proposed IB profile map points, and 51 need coordinates. The hosted catalog has no normalized name/kind/country matches. All 100 pass the existing server preview in isolated PostgreSQL, repeated imports are rejected, pending entries remain private, and individual approval exposes the expected Globe coordinates. The existing CSV parser tests passed. No migration or production import. See `docs/data/interoom-2.1-institutions.md` for the review steps and coordinate exceptions.
+
+## Interoom 2.1 — Community polls (2026-12-06)
+
+Posts and authorized Campus discussions can include a question, 2–6 unique answers, and a 1-hour to 7-day deadline. Supabase authorizes ballots against the parent post, stores one ballot per member, and publishes only aggregates after the viewer votes or the deadline passes. Votes can move while open. Polls use the existing post transaction, attachments, search, replies, reporting, and moderation. The feed includes poll state in its existing request.
+
+Migration `20261206051921_community_polls.sql` adds RLS on the poll definitions, ballots, and totals. All 17 focused database and feed tests, the production build and diff check passed. The database tests include blocked users, Campus membership and leave checks, aggregate visibility, a changed vote, and an expired poll. Hosted staging remains pending.
+
+## Interoom 2.1 — Study groups (2026-12-06)
+
+Eligible members can search by name, description or subject, create public or approval-based groups, join, request access, and leave. Groups use the existing post feed, replies, bookmarks, polls, images and reporting tools. Group owners can review requests, pin and hide discussions, and close their group without deleting discussions. Group descriptions can be reported to admins through the existing queue. Membership details remain private, and approval, request, and discussion reply notifications go only to authorized recipients. The existing room namespace and permission checks also protect image retrieval, general-room activity, profile attribution and Campus separation.
+
+Migration `20261206052226_study_groups.sql` adds private group and membership tables, scoped room admission, participant notifications, and group reporting through the existing moderation system. The 26 focused Campus, database, routing and notification checks, Vite build and diff check passed. The database checks cover admission, misuse of ordinary room membership, hidden posts and reported groups, block and leave behavior, pins, deep-link isolation, and access to image metadata. No hosted writes.
+
+## Interoom 2.1 — Optional onboarding (2026-12-06)
+
+Getting started retains the existing profile, Campus, members, and room actions. It now opens Invite Friends, the study group directory, and the Popular Posts feed. Popular links retain the selection after reload. The checklist remains optional and opens only after the existing required registration is complete. All 31 focused Auth and routing checks, the production build and diff check passed. No migration.
+
+## Interoom 2.1 — Release verification (2026-12-06)
+
+The branch was rechecked against current main `d3c1847`. All 162 tests passed with `node --test --test-isolation=none tests/*.test.js`, including existing messaging, notifications, Campus, student privacy, verification, image codec, upload/retrieval authorization, and cleanup tests. Vite production build and diff checks passed. Chromium with isolated Auth and REST responses exercised the welcome links, invitation entry and dashboard, group directory and membership, poll composition and voting at 1280px, 390px, and 320px. Those fixtures never connect to production.
+
+Hosted Supabase migration history contains all 31 baseline migrations, some with different timestamps. The hosted definitions for the feed, Campus access, notification inbox, report functions, registration, and post publishing match their repository baseline. Stage only these new migrations, in order:
+
+1. `20261206051256_member_invitations.sql`
+2. `20261206051921_community_polls.sql`
+3. `20261206052226_study_groups.sql`
+
+They create new storage for the features, extend the type checks for notifications and reports, and replace functions while preserving existing arguments and paths. They contain no deletion, backfill, or rewrite of production records. The institution CSV is reviewed through the admin tools separately from schema migrations.
+
+Vercel shows the current production deployment `dpl_F9A3Sw6U1MufJK1KebTeNH1jyDiu` as READY and assigned to `interoom.org` and `www.interoom.org`. It serves 2.0 from `d3c1847`. Production metadata confirms a private post-images bucket, one attached image with a matching stored object, and the registration, Campus and blocked-author guards. Anonymous image requests and unauthenticated cleanup returned 401. Isolated tests verified authorized image retrieval, failure for unauthorized viewers, orphan cleanup and retained report evidence. A controlled-account hosted upload, authorized private retrieval, and an authenticated cleanup run remain unverified.
+
+Public production Auth settings show Google and email enabled and confirmation required. Live signup and recovery email delivery and the new Google referral redirect remain unverified. Public DNS still returned NXDOMAIN for the Resend DKIM and return-path records documented in `docs/auth-email-rollout.md`. Supabase has no existing staging branch and Vercel has no custom staging environment. Use an isolated hosted Supabase target to finish the 2.1 checks before applying production migrations or merging. The connected hosted checks were read-only and did not add accounts, posts, votes or institutions.
+
+`LEGAL_AUDIT.md` still calls for an operator decision on age eligibility and safeguards, and an end-to-end account export and deletion process covering sessions, shared content, media, evidence and backups. These need separate review and approval. The update introduces no age collection or account deletion workflow.
