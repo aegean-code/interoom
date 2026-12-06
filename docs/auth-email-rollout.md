@@ -2,13 +2,19 @@
 
 ## Production check — 6 December 2026
 
-The live site serves Interoom 2.1 from `main` commit `78e6560` on Vercel deployment `dpl_AxBfpTAjUqCYszMjtrHcDXXVWN3y` in the READY state. Supabase project `evyqadbtwefuwmeeaaph` reports that email signup and Google sign-in are enabled and that email confirmation is required. The signup, verification, recovery, and Google callback screens loaded in Chromium. Synthetic callback errors showed safe recovery instructions. These checks establish the public routes and UI behavior. The current redirect allowlist, configured SMTP transport and rate limits still require dashboard access.
+The live site serves Interoom 2.1 from `main` commit `78e6560` on Vercel deployment `dpl_AxBfpTAjUqCYszMjtrHcDXXVWN3y` in the READY state. Supabase project `evyqadbtwefuwmeeaaph` reports that email signup and Google sign-in are enabled and that email confirmation is required. The signup, verification, recovery, and Google callback screens loaded in Chromium. Synthetic callback errors showed safe recovery instructions.
 
-The public `interoom.org` DNS zone uses GoDaddy nameservers `ns61.domaincontrol.com` and `ns62.domaincontrol.com`. Public lookups returned NXDOMAIN for `resend._domainkey.auth.interoom.org` TXT and for both `send.auth.interoom.org` TXT and MX. Resend requires account sign-in to see its current DKIM value, return-path host, SPF value, and MX destination and priority. GoDaddy requires sign-in to update the existing zone. The last documented Resend verification failed and the current verification status requires confirmation in Resend.
+Resend initially reported all three DNS records missing. Its current Forge configuration specifies a DKIM TXT and two CNAMEs. With the owner's approval and after GoDaddy's identity verification, the following three records were added to the existing `interoom.org` zone. The original seven records remained in the zone. Public DNS checks matched the provider values, and Resend marked the domain and each record **Verified**.
 
-A review of the recent Supabase Auth logs found no email rate-limit or SMTP indicators in the queried 24-hour window. The November production 429s remain documented below. Production email delivery, confirmation, resend, recovery, and the Interoom 2.1 Google referral callback still require controlled-account checks. Production DNS and Auth settings were untouched during this check.
+| Type | GoDaddy zone name | Value |
+| --- | --- | --- |
+| TXT | `resend._domainkey.auth` | Exact DKIM public key shown for `auth.interoom.org` in Resend |
+| CNAME | `rsend.auth` | `rsend-apne1.forge.rmta.net.` |
+| CNAME | `send.auth` | `send.forge.rmta.net.` |
 
-To resume, open **Resend → Domains → auth.interoom.org** and **GoDaddy → interoom.org → DNS** using the owning accounts. Compare the exact three provider records against the zone, add the required entries, recheck public DNS, and verify the domain from Resend. After Resend confirms verification, use the domain-scoped sending credential in the existing Supabase project's **Authentication → Emails → SMTP Settings**. Enter the credential directly in the protected settings. Then confirm the exact production callbacks in **URL Configuration**, check the email quota and resend interval, and use the designated test inboxes for the checklist below.
+The Supabase dashboard confirmed the Site URL is `https://www.interoom.org` and that `https://www.interoom.org/`, `https://www.interoom.org/?reset=1`, and `https://www.interoom.org/?auth=google` are allowlisted. Custom SMTP was disabled at inspection. The rate-limit screen showed a 60-second minimum interval for custom SMTP when enabled. Resend showed no configured tracking subdomain. The queried 24-hour Supabase Auth logs had no email rate-limit or SMTP indicators. The November production 429s remain documented below.
+
+The production SMTP draft uses the settings below. The owner must provision a sending-only Resend key scoped to `auth.interoom.org` and save it directly in the Supabase SMTP password field. After saving, confirm the email quota and resend interval and use the designated test inboxes for the checklist below. Production email delivery, confirmation, resend, recovery, and the Interoom 2.1 Google referral callback still require controlled-account checks.
 
 ## Status
 
@@ -22,7 +28,7 @@ On 26 November 2026, the owner configured Google's OAuth credentials in Supabase
 
 On 2 December 2026, public DNS still returned NXDOMAIN for the sending domain's DKIM (`resend._domainkey.auth.interoom.org`) and return path (`send.auth.interoom.org` TXT and MX). The `interoom.org` DNS zone uses GoDaddy nameservers. The Resend dashboard requires sign-in to view the current account-specific record values. Production Supabase public settings confirmed email signup and Google are enabled, with email confirmation required. Both production callback pages returned HTTP 200. No production settings changed and no live email was sent. All 19 focused Auth tests passed.
 
-In **Resend → Domains → auth.interoom.org**, use **Auto Configure** with GoDaddy if available, or copy the exact DKIM TXT, SPF TXT and feedback MX records from Resend into GoDaddy. In the `interoom.org` zone, the corresponding relative names are normally `resend._domainkey.auth` and `send.auth`. Confirm the names, values and MX priority against Resend before saving. Leave the website records and any existing mail records in place. Choose **Verify DNS Records** once the new records resolve publicly.
+In **Resend → Domains → auth.interoom.org**, read the current records before making future changes. The December 6 Forge records replace the earlier instructions for a separate SPF TXT and feedback MX. Check the record types, relative names and values against Resend before saving. Preserve the website and existing mail records. Restart verification once the new records resolve publicly.
 
 On 3 December 2026 (Asia/Bishkek), GoDaddy still hosted the zone and all three public DNS lookups returned NXDOMAIN. The production recovery and Google callback pages both responded with HTTP 200. Account-specific Resend values still require dashboard access. No SMTP settings changed and live verification, resend and recovery delivery remain untested.
 
