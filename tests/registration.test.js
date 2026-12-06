@@ -382,3 +382,26 @@ test('invitations attribute only first completed registrations, suppress aliases
   assert.equal((await invite(3)).successful, 0);
   assert.equal((await invite(91)).successful, 0);
 });
+
+test('the 2.1 institution batch passes server preview and stays private until a location is approved', async () => {
+  const { parseInstitutionCsv } = await import('../src/institution-csv.js');
+  const csv = await readFile(new URL('../docs/data/interoom-2.1-institutions.csv', import.meta.url), 'utf8');
+  const entries = parseInstitutionCsv(csv);
+  assert.equal(entries.length, 100);
+  const input = JSON.stringify(entries);
+  const upload = apply => rpc(1, 'select public.institution_admin_import($1,$2) as value', [input, apply]);
+  const preview = await upload(false);
+  assert.deepEqual(preview.filter(item => item.status !== 'ready'), []);
+  assert.equal((await upload(true)).filter(item => item.status === 'accepted').length, entries.length);
+  assert.equal((await upload(false)).filter(item => item.status === 'rejected').length, entries.length);
+  assert.deepEqual(await as(null, "select id from public.search_institutions('SG','Dulwich')"), []);
+  const [campus] = await rpc(1, "select public.campus_admin_list('Dulwich',false,0) as value");
+  assert.equal(campus.listed, false);
+  assert.equal(campus.location_verified_at, null);
+  const entry = entries.find(item => item.name.includes('Dulwich'));
+  await rpc(1, "select public.institution_admin_save($1,$2,$3,'verify',true) as value",
+    [entry, campus.id, campus.location_version]);
+  const places = await rpc(1, "select public.social_globe_places('SG') as value");
+  const point = places.flatMap(place => place.campuses).find(item => item.id === campus.id);
+  assert.deepEqual(point?.coordinates, [Number(entry.longitude), Number(entry.latitude)]);
+});
