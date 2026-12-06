@@ -389,3 +389,21 @@ Migration `20261206052226_study_groups.sql` adds private group and membership ta
 ## Interoom 2.1 — Optional onboarding (2026-12-06)
 
 Getting started retains the existing profile, Campus, members, and room actions. It now opens Invite Friends, the study group directory, and the Popular Posts feed. Popular links retain the selection after reload. The checklist remains optional and opens only after the existing required registration is complete. All 31 focused Auth and routing checks, the production build and diff check passed. No migration.
+
+## Interoom 2.1 — Release verification (2026-12-06)
+
+The branch was rechecked against current main `d3c1847`. All 162 tests passed with `node --test --test-isolation=none tests/*.test.js`, including existing messaging, notifications, Campus, student privacy, verification, image codec, upload/retrieval authorization, and cleanup tests. Vite production build and diff checks passed. Chromium with isolated Auth and REST responses exercised the welcome links, invitation entry and dashboard, group directory and membership, poll composition and voting at 1280px, 390px, and 320px. Those fixtures never connect to production.
+
+Hosted Supabase migration history contains all 31 baseline migrations, some with different timestamps. The hosted definitions for the feed, Campus access, notification inbox, report functions, registration, and post publishing match their repository baseline. Stage only these new migrations, in order:
+
+1. `20261206051256_member_invitations.sql`
+2. `20261206051921_community_polls.sql`
+3. `20261206052226_study_groups.sql`
+
+They create new storage for the features, extend the type checks for notifications and reports, and replace functions while preserving existing arguments and paths. They contain no deletion, backfill, or rewrite of production records. The institution CSV is reviewed through the admin tools separately from schema migrations.
+
+Vercel shows the current production deployment `dpl_F9A3Sw6U1MufJK1KebTeNH1jyDiu` as READY and assigned to `interoom.org` and `www.interoom.org`. It serves 2.0 from `d3c1847`. Production metadata confirms a private post-images bucket, one attached image with a matching stored object, and the registration, Campus and blocked-author guards. Anonymous image requests and unauthenticated cleanup returned 401. Isolated tests verified authorized image retrieval, failure for unauthorized viewers, orphan cleanup and retained report evidence. A controlled-account hosted upload, authorized private retrieval, and an authenticated cleanup run remain unverified.
+
+Public production Auth settings show Google and email enabled and confirmation required. Live signup and recovery email delivery and the new Google referral redirect remain unverified. Public DNS still returned NXDOMAIN for the Resend DKIM and return-path records documented in `docs/auth-email-rollout.md`. Supabase has no existing staging branch and Vercel has no custom staging environment. Use an isolated hosted Supabase target to finish the 2.1 checks before applying production migrations or merging. The connected hosted checks were read-only and did not add accounts, posts, votes or institutions.
+
+`LEGAL_AUDIT.md` still calls for an operator decision on age eligibility and safeguards, and an end-to-end account export and deletion process covering sessions, shared content, media, evidence and backups. These need separate review and approval. The update introduces no age collection or account deletion workflow.
