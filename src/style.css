@@ -402,3 +402,12 @@ dialog::backdrop { background: #29242c66; }
 .institution-result-actions { display:flex; flex-wrap:wrap; align-items:center; gap:12px; }
 .institution-result-actions:empty { display:none; }
 .institution-result-actions button { min-height:32px; }
+
+.poll-fields { border: 0; padding: 0; margin: 0; min-width: 0; display: grid; gap: .55rem; }
+.poll-fields legend { font-weight: 700; margin-bottom: .45rem; }
+.poll-option-edit { display: flex; align-items: end; gap: .5rem; }
+.poll-option-edit label { flex: 1; min-width: 0; }
+.post-poll { display: grid; gap: .65rem; margin-block: .8rem; }
+.poll-status { margin: 0; font-size: .85rem; }
+.poll-answer { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: .6rem; align-items: center; padding: .5rem .65rem; border: 1px solid var(--line); border-radius: .4rem; overflow-wrap: anywhere; }
+.post-poll .text-button, .poll-fields .text-button { justify-self: start; }

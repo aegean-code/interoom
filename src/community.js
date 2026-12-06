@@ -27,10 +27,17 @@ export async function saveProfile(id, profile, exists) {
 export function getFeedPage(roomId, options) {
   return loadFeedPage(supabase, roomId, options);
 }
-export async function publishPost({ requestId, roomId, title, body, images }) {
-  return data(await supabase.rpc('publish_post', {
+export async function publishPost({ requestId, roomId, title, body, images, poll }) {
+  return data(await supabase.rpc(poll ? 'publish_poll' : 'publish_post', {
     request_id: requestId, target_room: roomId, title, body, image_ids: images,
+    ...(poll ? { poll_options: poll.options, duration_hours: poll.duration } : {}),
   }));
+}
+export async function readPoll(postId) {
+  return data(await supabase.rpc('post_poll_state', { target_post: postId }));
+}
+export async function voteOnPoll(postId, option) {
+  return data(await supabase.rpc('vote_on_post_poll', { target_post: postId, selected_option: option }));
 }
 export async function getRoomMemberships() {
   const rows = await data(await supabase.from('room_memberships').select('room_id'));

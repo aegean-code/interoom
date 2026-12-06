@@ -304,3 +304,62 @@ test('one feed request returns only visible cards and keeps Latest pages stable 
   assert.equal(next[0].id, first[30].id);
   assert.equal(new Set([...first.slice(0, 30), ...next].map(item => item.id)).size, 35);
 });
+
+test('community polls are atomic posts with private ballots, movable votes, and server-enforced deadlines', async () => {
+  const publish = (n, target, requestId, options = ['Library', 'Online']) => rpc(n,
+    "select public.publish_poll($1,$2,null,'Where should we study?',null,$3,24) as value", [requestId, target, options]);
+  const poll = (n, target) => rpc(n, 'select public.post_poll_state($1) as value', [target]);
+  const cast = (n, target, option) => rpc(n, 'select public.vote_on_post_poll($1,$2) as value', [target, option]);
+  await assert.rejects(() => publish(6, 'general', id(71), ['Same', 'same']), { code: '22023' });
+  assert.equal((await as(6, "select id from public.posts where body='Where should we study?'")).length, 0);
+  const post = await publish(6, 'general', id(72));
+  assert.deepEqual(await publish(6, 'general', id(72)), post);
+  await as(6, 'select public.dm_set_block($1,true)', [id(9)]);
+  assert.equal(await poll(9, post.id), null);
+  await assert.rejects(() => cast(9, post.id, 1), denied);
+  await as(6, 'select public.dm_set_block($1,false)', [id(9)]);
+  const start = await poll(7, post.id);
+  assert.deepEqual(start.options, ['Library', 'Online']);
+  assert.equal(start.counts, null);
+  assert.equal(start.choice, null);
+  await assert.rejects(() => cast(7, post.id, 3), denied);
+  await assert.rejects(() => as(7,
+    'insert into public.post_poll_votes(post_id,voter_id,choice) values($1,$2,1)', [post.id, id(8)]), denied);
+  assert.deepEqual((await cast(7, post.id, 1)).counts, [1, 0]);
+  assert.deepEqual((await cast(8, post.id, 2)).counts, [1, 1]);
+  assert.deepEqual((await cast(7, post.id, 2)).counts, [0, 2]);
+  assert.deepEqual((await cast(7, post.id, 2)).counts, [0, 2]);
+  assert.deepEqual(await as(6, 'select voter_id from public.post_poll_votes where post_id=$1', [post.id]), []);
+  assert.equal((await poll(6, post.id)).counts, null);
+  const feed = await rpc(7, "select public.post_feed_with_badges('general','recent','latest',null,0,$1) as value", [post.id]);
+  assert.equal(feed[0].poll.choice, 2);
+  assert.deepEqual(feed[0].poll.counts, [0, 2]);
+  await db.query("update public.post_polls set closes_at=now()-interval '1 second' where post_id=$1", [post.id]);
+  assert.deepEqual((await poll(6, post.id)).counts, [0, 2]);
+  await assert.rejects(() => cast(7, post.id, 1), denied);
+  await assert.rejects(() => cast(9, post.id, 1), denied);
+  await assert.rejects(() => as(null, 'select public.post_poll_state($1)', [post.id], 'anon'), denied);
+  await db.query('update public.posts set moderated=true where id=$1', [post.id]);
+  assert.equal(await poll(7, post.id), null);
+  assert.deepEqual(await as(7, 'select counts from public.post_poll_totals where post_id=$1', [post.id]), []);
+});
+
+test('polls inherit Campus membership, blocking and moderation boundaries', async () => {
+  await request(7, room);
+  const queue = await rpc(1, 'select public.campus_applications($1,0) as value', [room]);
+  if (queue.some(item => item.user_id === id(7))) {
+    await reviewAccess(1, 7, queue.find(item => item.user_id === id(7)).version, 'approve');
+  }
+  await join(7, room);
+  const publish = n => rpc(n, "select public.publish_poll($1,$2,null,'Campus times?',null,array['Morning','Evening'],1) as value",
+    [id(73), room]);
+  const post = await publish(7);
+  const details = n => rpc(n, 'select public.post_poll_state($1) as value', [post.id]);
+  await assert.rejects(() => publish(9), denied);
+  assert.equal(await details(9), null);
+  await assert.rejects(() => as(9, 'select public.vote_on_post_poll($1,1)', [post.id]), denied);
+  assert.ok(await details(7));
+  await as(7, 'delete from public.room_memberships where room_id=$1', [room]);
+  assert.equal(await details(7), null);
+  await assert.rejects(() => as(7, 'select public.vote_on_post_poll($1,1)', [post.id]), denied);
+});

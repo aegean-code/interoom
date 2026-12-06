@@ -10,6 +10,7 @@ import {
   saveProfile, saveRegistration, searchInstitutions, setPostBookmark, setReaction, setRoomMembership, supabase,
 } from './community';
 import { postFeedPageSize } from './posts';
+import { newPoll, PollFields, PostPoll } from './polls';
 import { PostImagePicker, PostImages, uploadPostImage } from './post-images';
 import { roomById, rooms } from './rooms';
 import { campusIdFromRoom, currentRoute, roomUrl } from './routing';
@@ -231,6 +232,7 @@ function Compose({ selectedRoom, campus, close, onPosted }) {
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   const [images, setImages] = useState([]);
+  const [poll, setPoll] = useState(null);
   const [preparing, setPreparing] = useState(false);
   const [status, setStatus] = useState('');
   const uploaded = useRef(new Map());
@@ -250,7 +252,7 @@ function Compose({ selectedRoom, campus, close, onPosted }) {
         }
         setStatus('Publishing…');
         const post = await publishPost({ requestId: requestId.current, roomId, title: title.trim(),
-          body: body.trim(), images: images.map(image => uploaded.current.get(image)) });
+          body: body.trim(), images: images.map(image => uploaded.current.get(image)), poll });
         close();
         onPosted(post);
       } finally { setStatus(''); }
@@ -261,6 +263,7 @@ function Compose({ selectedRoom, campus, close, onPosted }) {
         return 'An image upload expired. Try publishing again to refresh it.';
       }
       if (cause.code === '42501') return 'You no longer have permission to publish in this room.';
+      if (poll && cause.code === '22023') return 'Check the question, duration and answers. Each answer must be different.';
       return 'Couldn’t publish your post. Your draft is still here. Try again.';
     });
   }
@@ -274,10 +277,13 @@ function Compose({ selectedRoom, campus, close, onPosted }) {
         <input autoFocus maxLength={120} value={title} disabled={pending} onChange={event => setTitle(event.target.value)} />
         <small>{title.length} / 120</small>
       </label>
-      <label>Post
+      <label>{poll ? 'Question' : 'Post'}
         <textarea required rows={5} maxLength={2000} value={body} disabled={pending} onChange={event => setBody(event.target.value)} />
         <small>{body.length} / 2,000</small>
       </label>
+      <button type="button" className="text-button" aria-pressed={Boolean(poll)} disabled={pending}
+        onClick={() => setPoll(current => current ? null : newPoll())}>{poll ? 'Remove poll' : 'Add a poll'}</button>
+      {poll && <PollFields poll={poll} change={setPoll} disabled={pending} />}
       <PostImagePicker images={images} onChange={setImages} pending={pending} preparing={preparing} setPreparing={setPreparing} />
       {error && <p className="error" role="alert">{error}</p>}
       <button className="primary" disabled={pending || preparing || !body.trim()}>{status || 'Publish post'}</button>
@@ -430,6 +436,7 @@ function Post({ post, refresh, update, onRoom, campus, initiallyExpanded = false
   const [expanded, setExpanded] = useState(initiallyExpanded);
   const postElement = useRef(null);
   const repliesId = useId();
+  const updatePoll = useCallback(poll => update(post.id, current => ({ ...current, poll })), [post.id, update]);
   useEffect(() => {
     if (initiallyExpanded) postElement.current?.scrollIntoView({ block: 'nearest' });
   }, [initiallyExpanded]);
@@ -445,6 +452,7 @@ function Post({ post, refresh, update, onRoom, campus, initiallyExpanded = false
       {post.title && <h3 className="post-title">{post.title}</h3>}
       <p className="post-body">{post.body}</p>
       <PostImages images={post.post_images} />
+      {post.poll && <PostPoll postId={post.id} poll={post.poll} onUpdate={updatePoll} />}
       <div className="post-actions">
         <button className={post.liked ? 'liked' : ''} aria-pressed={post.liked} aria-label={post.liked ? 'Remove like' : 'Like post'} disabled={pending} onClick={() => {
           if (!actions.profile) return actions.requireProfile();
@@ -512,7 +520,8 @@ function Feed({ roomId, member, onRoom, postId, markRoomRead, memberships, canSa
     resource.error ? null : resource.items?.[0]?.id, markRoomRead);
   const pageSize = postId ? null : postFeedPageSize;
   const posts = pageSize ? resource.items?.slice(0, pageSize) : resource.items;
-  const update = (id, transform) => resource.update(items => items.map(post => post.id === id ? transform(post) : post));
+  const update = useCallback((id, transform) => resource.update(items =>
+    items.map(post => post.id === id ? transform(post) : post)), [resource.update]);
 
   function nextPage() {
     if (feedSort === 'latest' && !searching && !campusFeed && posts?.length) {

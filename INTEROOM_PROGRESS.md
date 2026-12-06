@@ -373,3 +373,9 @@ Migration `20261206051256_member_invitations.sql` creates a private ledger and g
 ## Interoom 2.1 — Institution expansion (2026-12-06)
 
 Prepared `docs/data/interoom-2.1-institutions.csv` with 100 sourced campus candidates in 35 countries and territories. Forty-nine have proposed IB profile map points, and 51 need coordinates. The hosted catalog has no normalized name/kind/country matches. All 100 pass the existing server preview in isolated PostgreSQL, repeated imports are rejected, pending entries remain private, and individual approval exposes the expected Globe coordinates. The existing CSV parser tests passed. No migration or production import. See `docs/data/interoom-2.1-institutions.md` for the review steps and coordinate exceptions.
+
+## Interoom 2.1 — Community polls (2026-12-06)
+
+Posts and authorized Campus discussions can include a question, 2–6 unique answers, and a 1-hour to 7-day deadline. Supabase authorizes ballots against the parent post, stores one ballot per member, and publishes only aggregates after the viewer votes or the deadline passes. Votes can move while open. Polls use the existing post transaction, attachments, search, replies, reporting, and moderation. The feed includes poll state in its existing request.
+
+Migration `20261206051921_community_polls.sql` adds RLS on the poll definitions, ballots, and totals. All 17 focused database and feed tests, the production build and diff check passed. The database tests include blocked users, Campus membership and leave checks, aggregate visibility, a changed vote, and an expired poll. Hosted staging remains pending.
