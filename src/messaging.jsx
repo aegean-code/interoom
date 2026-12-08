@@ -94,20 +94,22 @@ function MemberSearch({ api, onStarted, close }) {
   </section>;
 }
 
-function MessagingSettings({ api, values, refresh, close }) {
+export function MessagingSettings({ api, values, refresh, close }) {
   const [allowNew, setAllowNew] = useState(values?.allow_new ?? true);
   const [online, setOnline] = useState(values?.show_online ?? false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
+  const [saved, setSaved] = useState(false);
   return <form className="dm-settings" onSubmit={async e => {
     e.preventDefault(); setPending(true); setError('');
-    try { await api.preferences(allowNew, online); await refresh(); close(); } catch (err) { setError(messagingError(err)); } finally { setPending(false); }
-  }}><div className="dm-section-heading"><h2>Messaging privacy</h2><button type="button" className="icon-button" aria-label="Close messaging settings" onClick={close}><X size={18} /></button></div>
-    <label className="dm-checkbox"><input type="checkbox" checked={allowNew} onChange={e => setAllowNew(e.target.checked)} />Allow members to start conversations with me</label>
+    try { await api.preferences(allowNew, online); setSaved(true); await refresh(); close?.(); } catch (err) { setError(messagingError(err)); } finally { setPending(false); }
+  }}><div className="dm-section-heading">{close ? <><h2>Messaging privacy</h2><button type="button" className="icon-button" aria-label="Close messaging settings" onClick={close}><X size={18} /></button></> : <h3>Messaging privacy</h3>}</div>
+    <label className="dm-checkbox"><input type="checkbox" checked={allowNew} disabled={pending} onChange={e => { setSaved(false); setAllowNew(e.target.checked); }} />Allow members to start conversations with me</label>
     <p className="dm-hint">Existing conversations remain available. Block a person to stop messages from them.</p>
-    <label className="dm-checkbox"><input type="checkbox" checked={online} onChange={e => setOnline(e.target.checked)} />Share my online status with people I message</label>
+    <label className="dm-checkbox"><input type="checkbox" checked={online} disabled={pending} onChange={e => { setSaved(false); setOnline(e.target.checked); }} />Share my online status with people I message</label>
     <p className="dm-hint">Off by default. No location or last-seen time is shared. Online status may take up to 90 seconds to change.</p>
-    {error && <p className="error" role="alert">{error}</p>}<button className="primary" disabled={pending}>{pending ? 'Saving…' : 'Save preferences'}</button>
+    {error && <p className="error" role="alert">{error}</p>}{saved && <p className="role-status" role="status">Messaging preferences saved.</p>}
+    <button className="primary" disabled={pending}>{pending ? 'Saving…' : 'Save preferences'}</button>
   </form>;
 }
 
@@ -231,7 +233,7 @@ function Conversation({ conversationId, person: inboxPerson, userId, api, inbox,
   </section>;
 }
 
-export function MessagesPage({ userId, eligible, inbox, conversationId, openConversation, signIn, api = messagingApi }) {
+export function MessagesPage({ userId, eligible, inbox, conversationId, openConversation, signIn, openPrivacy, api = messagingApi }) {
   const [searchOpen, setSearchOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const selected = inbox.items.find(item => item.id === conversationId);
@@ -240,7 +242,7 @@ export function MessagesPage({ userId, eligible, inbox, conversationId, openConv
     <div className="page-intro"><span className="welcome-eyebrow">A conversation of your own</span><h1>Messages</h1><p>Stay in touch, wherever school takes you.</p></div>
     {settingsOpen && <MessagingSettings api={api} values={inbox.preferences} refresh={inbox.refresh} close={() => setSettingsOpen(false)} />}
     <div className={`dm-layout ${conversationId ? 'dm-has-thread' : ''}`}>
-      <aside className="dm-inbox" aria-label="Conversation inbox"><div className="dm-inbox-heading"><h2>Inbox <UnreadBadge count={inbox.unread_count} /></h2><button className="icon-button" aria-label="Messaging privacy settings" onClick={() => setSettingsOpen(!settingsOpen)}><Settings size={18} /></button><button className="icon-button" aria-label="New private message" onClick={() => setSearchOpen(!searchOpen)}><Plus size={22} /></button></div>
+      <aside className="dm-inbox" aria-label="Conversation inbox"><div className="dm-inbox-heading"><h2>Inbox <UnreadBadge count={inbox.unread_count} /></h2><button className="icon-button" aria-label="Messaging privacy settings" onClick={openPrivacy ?? (() => setSettingsOpen(!settingsOpen))}><Settings size={18} /></button><button className="icon-button" aria-label="New private message" onClick={() => setSearchOpen(!searchOpen)}><Plus size={22} /></button></div>
         <p className="dm-connection" role="status">{inbox.connected ? 'Connected' : 'Reconnecting · checking for new messages'}</p>
         {searchOpen && <MemberSearch api={api} onStarted={async id => { await inbox.refresh(); openConversation(id); }} close={() => setSearchOpen(false)} />}
         {inbox.loading && <p className="state" role="status">Loading inbox…</p>}

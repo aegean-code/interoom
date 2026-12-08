@@ -8,7 +8,8 @@ export const roomHosts = {
   'culture-exchange': 'culture',
 };
 export const rootDomain = 'interoom.org';
-const standaloneViews = ['ambassadors', 'admin', 'members', 'verification', 'globe', 'campus', 'welcome', 'study-groups', 'guidelines', 'reporting', 'privacy-controls'];
+const standaloneViews = ['ambassadors', 'admin', 'members', 'verification', 'globe', 'campus', 'welcome', 'study-groups', 'guidelines', 'reporting', 'privacy-controls', 'settings'];
+export const settingsSections = ['appearance', 'notifications', 'privacy', 'account', 'accessibility'];
 const countryViews = ['members', 'globe'];
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -48,6 +49,7 @@ export function currentRoute(location) {
     const groupId = query.get('group');
     return {
       roomId: null, view,
+      ...(view === 'settings' ? { settingsSection: settingsSections.includes(query.get('section')) ? query.get('section') : 'appearance' } : {}),
       ...(countryViews.includes(view) ? placeParams(query.get('country'), query.get('city'), query.get('school')) : {}),
       ...(view === 'members' && query.get('edit') === 'profile' ? { editProfile: true } : {}),
       ...(view === 'members' && query.get('edit') === 'details' ? { editDetails: true } : {}),
@@ -63,9 +65,10 @@ export function currentRoute(location) {
     ...(uuid.test(postId ?? '') ? { postId } : {}),
   };
 }
-export function roomUrl(roomId, view, location, subdomainsEnabled, conversationId = null, postId = null, countryCode = null, { cityId, schoolName, editProfile, institutionId, editDetails, showRecommendations, groupId, sort } = {}) {
+export function roomUrl(roomId, view, location, subdomainsEnabled, conversationId = null, postId = null, countryCode = null, { cityId, schoolName, editProfile, institutionId, editDetails, showRecommendations, groupId, sort, settingsSection } = {}) {
   const params = new URLSearchParams();
   if (view === 'chat' || view === 'messages' || standaloneViews.includes(view)) params.set('view', view);
+  if (view === 'settings' && settingsSections.includes(settingsSection)) params.set('section', settingsSection);
   if (countryViews.includes(view)) {
     const place = placeParams(countryCode, cityId, schoolName);
     if (place.countryCode) params.set('country', place.countryCode);
@@ -87,7 +90,7 @@ export function roomUrl(roomId, view, location, subdomainsEnabled, conversationI
   if (view === 'posts' && postId) { params.set('view', 'posts'); params.set('post', postId); }
   const production = isInteroomHost(location.hostname) && subdomainsEnabled;
   if (!production && roomId) params.set('room', roomId);
-  const origin = production
+  const origin = production && view !== 'settings'
     ? `https://${roomId ? roomHosts[roomId] : 'www'}.${rootDomain}`
     : location.origin;
   if (production && roomId && view === 'posts') params.set('view', 'posts');

@@ -38,10 +38,10 @@ export function HelpPage({ view }) {
       <p>Contact your local emergency services or tell a trusted adult. You can also use the in-app report tool to flag the behavior for the Interoom team.</p>
     </> : <>
       <h2>Manage what you share</h2>
-      <p>Open your account profile to edit your display name, username, school or photo. Under Members, you can turn off discoverability and new friend requests. Existing friends and pending requests can still see your member card, and your name can still appear with your posts.</p>
-      <p>Use the Student Globe settings in Members to review or remove your optional city, and use your account profile to change campus sharing. In Messages, open Messaging privacy to manage new conversations and online status.</p>
+      <p>Open your account profile to edit your display name, username, school or photo. In Privacy settings, you can manage discoverability and new friend requests. Existing friends and pending requests can still see your member card, and your name can still appear with your posts.</p>
+      <p>Use <a href="/?view=settings&amp;section=privacy">Privacy settings</a> to manage profile details, Student Globe sharing, new conversations, online status and blocked members.</p>
       <h2>Remove content or change account details</h2>
-      <p>Use the delete control on your own community posts, replies and messages, and the remove-photo control in your account profile. Use the sign-in form to request a password reset for an email account.</p>
+      <p>Use the delete control on your own community posts, replies and messages, and the remove-photo control in your account profile. Request a password reset link in <a href="/?view=settings&amp;section=account">Account &amp; Security</a> or from the sign-in form.</p>
     </>}
   </article>;
 }

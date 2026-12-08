@@ -7,6 +7,8 @@ export function createNotificationsApi(client) {
   }
   return {
     list: (page = 0) => rpc('notice_inbox', { page_number: page }),
+    preferences: () => rpc('notification_preferences'),
+    setPreference: (category, enabled) => rpc('set_notification_preference', { notice_category: category, enabled }),
     rooms: () => rpc('notice_room_counts'),
     read: notice => rpc('notice_mark_read', { notice_id: notice.id, expected_version: notice.version }),
     readAll: snapshot => rpc('notice_mark_all_read', { through_time: snapshot }),

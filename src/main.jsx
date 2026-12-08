@@ -2,7 +2,7 @@ import React, { lazy, Suspense, useCallback, useEffect, useId, useRef, useState 
 import { createRoot } from 'react-dom/client';
 import {
   ArrowLeft, ArrowRight, ArrowUpRight, BookOpen, Bookmark, Compass, Flag, Globe2, GraduationCap, Hash, Heart, ShieldCheck,
-  Mail, Menu, MessageCircle, Pause, Pin, Play, Plus, School, Search, Send, Trash2, Users, X,
+  Mail, Menu, MessageCircle, Pause, Pin, Play, Plus, School, Search, Send, Settings, Trash2, Users, X,
 } from 'lucide-react';
 import {
   addEntry, deleteEntry, getFeedPage, getAdminStatus, getMessages, getProfile, saveReply,
@@ -31,6 +31,7 @@ import { Avatar, AvatarEditor, AvatarProvider } from './avatar';
 import { AdminPanel, StudentBadge, StudentVerification } from './trust';
 import { RegistrationFields, registrationFields, validateRegistration } from './registration';
 import { HelpLinks, HelpPage, isHelpView } from './safety';
+import { SettingsPage } from './settings';
 import './style.css';
 
 const GlobePage = lazy(() => import('./student-globe'));
@@ -733,7 +734,8 @@ function App() {
   const [profileRetry, setProfileRetry] = useState(0);
   const [route, setRoute] = useState(() => currentRoute(window.location));
   const { roomId, view, groupId = null, conversationId = null, postId = null, countryCode = null, cityId = null, schoolName = null,
-    editProfile = false, editDetails = false, showRecommendations = false, institutionId = null, sort = null } = route;
+    editProfile = false, editDetails = false, showRecommendations = false, institutionId = null, sort = null,
+    settingsSection = 'appearance' } = route;
   const [recovery, setRecovery] = useState(false);
   const [invitation, setInvitation] = useState(null);
   const [authMode, setAuthMode] = useState('login');
@@ -741,6 +743,7 @@ function App() {
   const [mobile, setMobile] = useState(false);
   const mobileMenu = useRef(null);
   const closeMenu = useRef(null);
+  const settingsButton = useRef(null);
   const [modal, setModal] = useState(null);
   const [notice, setNotice] = useState('');
   const [revision, setRevision] = useState(0);
@@ -753,7 +756,7 @@ function App() {
   const needsOnboarding = registration?.required && !registration.complete;
   const room = roomById[roomId];
   const helpView = isHelpView(view);
-  const specialView = helpView || ['ambassadors', 'admin', 'messages', 'members', 'verification', 'globe', 'campus', 'welcome', 'study-groups'].includes(view);
+  const specialView = helpView || ['ambassadors', 'admin', 'messages', 'members', 'verification', 'globe', 'campus', 'welcome', 'study-groups', 'settings'].includes(view);
   const activityUserId = sessionUser?.email_confirmed_at && !sessionUser.is_anonymous ? userId : null;
   const canMessage = Boolean(member && sessionUser?.email_confirmed_at && profile);
   const needsMemberships = !specialView || view === 'welcome';
@@ -868,10 +871,29 @@ function App() {
     }
     const destination = new URL(roomUrl(nextRoom, nextView, window.location, import.meta.env.VITE_ROOM_SUBDOMAINS === 'true', nextConversation, nextPost, nextCountry, place));
     if (destination.origin !== window.location.origin) { window.location.assign(destination.href); return; }
-    window.history.pushState(null, '', destination.href);
+    window.history.pushState(nextView === 'settings' ? { interoomSettingsReturn: true } : null, '', destination.href);
     setRoute({ ...currentRoute(destination), roomId: nextRoom, view: nextView });
     setMobile(false);
-    if (['globe', 'campus', 'welcome', 'study-groups'].includes(nextView) || nextCountry || place?.editProfile || place?.editDetails || place?.showRecommendations) window.scrollTo(0, 0);
+    if (['globe', 'campus', 'welcome', 'study-groups', 'settings'].includes(nextView) || nextCountry || place?.editProfile || place?.editDetails || place?.showRecommendations) window.scrollTo(0, 0);
+  }
+
+  function openSettings(section = 'appearance') {
+    if (view !== 'settings') return navigate(null, 'settings', null, null, null, { settingsSection: section });
+    const url = roomUrl(null, 'settings', window.location, false, null, null, null, { settingsSection: section });
+    window.history.replaceState(window.history.state, '', url);
+    setRoute(currentRoute(window.location));
+  }
+
+  function closeSettings() {
+    if (window.history.state?.interoomSettingsReturn) window.history.back();
+    else navigate(null);
+    settingsButton.current?.focus();
+  }
+
+  function updateCampusSharing(institutionId, share) {
+    setRegistrationState(current => current?.userId === userId && current.status?.institution?.id === institutionId
+      ? { ...current, status: { ...current.status, institution: { ...current.status.institution, share_campus: share } } }
+      : current);
   }
 
   function openStudyGroup(id) { navigate(null, 'study-groups', null, null, null, { groupId: id }); }
@@ -956,6 +978,7 @@ function App() {
   }
 
   const actions = { profile: member ? profile : null, userId, requireProfile, onReport: setModal };
+  const accountName = needsOnboarding ? 'Finish registration' : profile?.name || (userId ? 'Set up profile' : 'Sign in');
 
   return (
     <AvatarProvider key={userId || 'guest'}><div className="app">
@@ -991,14 +1014,22 @@ function App() {
           <button className="icon-button mobile-menu" ref={mobileMenu} aria-label="Open navigation" aria-expanded={mobile} aria-controls="community-navigation" onClick={() => setMobile(!mobile)}><Menu size={23} /></button>
           <span className="topbar-label">The student community</span>
           {admin && <span className="admin-label">Admin</span>}
-          {member && <button className="icon-button" aria-label={`Messages${inbox.unread_count ? `, ${inbox.unread_count} unread` : ''}`} onClick={() => navigate(null, 'messages')}><MessageCircle size={20} /><UnreadBadge count={inbox.unread_count} /></button>}
-          {canMessage && <NotificationBell key={userId} notifications={notifications} onOpen={item => item.kind.startsWith('friend_') ? navigate(null, 'members') : item.kind === 'dm' ? navigate(null, 'messages', item.conversation_id) : navigate(item.room_id, 'posts', null, item.post_id)} />}
-          <button className="account" onClick={requireProfile}>{profile && <Avatar name={profile.name} userId={userId} path={profile.avatar_path} />}{needsOnboarding ? 'Finish registration' : profile?.name || (userId ? 'Set up profile' : 'Sign in')}</button>
+          <div className="topbar-actions">
+            {member && <button className="icon-button" aria-label={`Messages${inbox.unread_count ? `, ${inbox.unread_count} unread` : ''}`} onClick={() => navigate(null, 'messages')}><MessageCircle size={20} /><UnreadBadge count={inbox.unread_count} /></button>}
+            {canMessage && <NotificationBell key={userId} notifications={notifications} onOpen={item => item.kind.startsWith('friend_') ? navigate(null, 'members') : item.kind === 'dm' ? navigate(null, 'messages', item.conversation_id) : navigate(item.room_id, 'posts', null, item.post_id)} />}
+            <button className="icon-button settings-toggle" ref={settingsButton} aria-label="Settings" title="Settings" aria-current={view === 'settings' ? 'page' : undefined}
+              onClick={() => view === 'settings' ? document.getElementById('settings-heading')?.focus() : openSettings()}><Settings size={20} aria-hidden="true" /></button>
+            <button className="account" onClick={requireProfile} aria-label={accountName}>{profile && <Avatar name={profile.name} userId={userId} path={profile.avatar_path} />}<span className="topbar-account-name">{accountName}</span></button>
+          </div>
         </header>
 
         <main id="main-content" className="content" tabIndex={-1}>
           {notice && view === 'members' && <p className="demo-note" role="status">{notice}</p>}
-          {helpView ? <HelpPage view={view} /> : userId && !member ? <section className="signin-state">
+          {view === 'settings' ? <SettingsPage section={settingsSection} select={openSettings} close={closeSettings}
+            user={sessionUser} eligible={canMessage} signIn={requireProfile} editProfile={requireProfile} signOut={signOut}
+            editDetails={canMessage ? () => navigate(null, 'members', null, null, null, { editDetails: true }) : undefined}
+            campus={registration?.institution} onCampusChange={updateCampusSharing} inbox={inbox} />
+          : helpView ? <HelpPage view={view} /> : userId && !member ? <section className="signin-state">
             {profileError ? <><h2>Couldn’t load your profile</h2><button className="text-button" onClick={requireProfile}>Try again</button></>
               : needsOnboarding ? <><h2>Finish registration</h2><p>Choose your school or university and country to join the community.</p><button className="primary" onClick={requireProfile}>Finish registration</button></>
               : <p role="status">Loading your profile…</p>}
@@ -1038,11 +1069,11 @@ function App() {
             : view === 'members' ? (
               <MembersPage key={userId || 'guest'} userId={userId} eligible={canMessage} signIn={requireProfile}
                 countryCode={countryCode} startEditing={editProfile} editDetails={editDetails}
-                onReport={setModal} onInvite={() => setModal('invite')} startRecommended={showRecommendations} clearRecommendations={() => clearRouteParams(['show'])}
+                onReport={setModal} onInvite={() => setModal('invite')} openPrivacy={() => openSettings('privacy')} startRecommended={showRecommendations} clearRecommendations={() => clearRouteParams(['show'])}
                 campus={registration?.institution} profileLocationKey={JSON.stringify([profile?.country, profile?.school, registration?.institution])}
                 clearCountry={() => clearRouteParams(['country', 'city', 'school'])} clearProfileEdit={() => clearRouteParams(['edit'])}
                 openConversation={id => navigate(null, 'messages', id)} />
-            ) : view === 'verification' ? <StudentVerification key={`${userId}:${profile?.school}`} userId={userId} eligible={canMessage} signIn={requireProfile} editProfile={requireProfile} /> : view === 'messages' ? <MessagesPage key={userId || 'guest'} userId={userId} eligible={canMessage} inbox={inbox} conversationId={conversationId} openConversation={id => navigate(null, 'messages', id)} signIn={requireProfile} /> : view === 'ambassadors' ? <AmbassadorDirectory member={member} signIn={requireProfile} /> : <AdminPanel userId={userId} member={member} admin={admin} roleError={roleError} refreshRole={() => setRoleRetry(v => v + 1)} signIn={requireProfile} onChanged={() => setProfileRetry(v => v + 1)} openCampus={openCampus} />}
+            ) : view === 'verification' ? <StudentVerification key={`${userId}:${profile?.school}`} userId={userId} eligible={canMessage} signIn={requireProfile} editProfile={requireProfile} /> : view === 'messages' ? <MessagesPage key={userId || 'guest'} userId={userId} eligible={canMessage} inbox={inbox} conversationId={conversationId} openConversation={id => navigate(null, 'messages', id)} signIn={requireProfile} openPrivacy={() => openSettings('privacy')} /> : view === 'ambassadors' ? <AmbassadorDirectory member={member} signIn={requireProfile} /> : <AdminPanel userId={userId} member={member} admin={admin} roleError={roleError} refreshRole={() => setRoleRetry(v => v + 1)} signIn={requireProfile} onChanged={() => setProfileRetry(v => v + 1)} openCampus={openCampus} />}
           </> : <>
           {!room ? <section className="welcome">
             <div className="welcome-copy"><span className="welcome-eyebrow">Different schools. A shared room.</span><h1>Welcome to<br /><em>Interoom.</em></h1><p>A place to talk about school, moving abroad, and the things your friends back home might not get.</p><div className="welcome-note"><span>New here? Start with a hello.</span><button className="text-button" onClick={() => navigate('general', 'chat')}>Go to General <ArrowRight size={14} /></button></div><button className="text-button welcome-globe-link" onClick={() => navigate(null, 'globe')}><Globe2 size={14} /> Explore the Student Globe</button></div>

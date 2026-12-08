@@ -16,7 +16,7 @@ grant select (reply_id) on public.post_images to authenticated;
 alter policy post_images_visible on public.post_images using (
   ready_at is not null and (
     exists (select 1 from public.posts p where p.id = post_id)
-    or exists (select 1 from public.replies r where r.id = reply_id)
+    or ((select interoom_private.dm_is_member()) and exists (select 1 from public.replies r where r.id = reply_id))
   )
 );
 create index post_images_detached_idx on public.post_images(created_at, id) where post_id is null and reply_id is null;

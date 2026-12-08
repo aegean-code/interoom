@@ -31,6 +31,7 @@ export function createMembersApi(client) {
     }),
     act: (peer, action) => rpc('social_friend_action', { peer_id: peer, action }),
     save(details) {
+      if (!Object.hasOwn(details, 'discoverable')) return rpc('edit_profile_content', details);
       if (['subjects', 'international_experience', 'match_rooms', 'show_optional_details'].some(field => Object.hasOwn(details, field))) {
         const hasVisibility = Object.hasOwn(details, 'show_optional_details');
         return rpc(hasVisibility ? 'social_save_profile_visibility' : 'social_save_profile_details', {

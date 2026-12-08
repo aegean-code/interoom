@@ -17,8 +17,9 @@ const matchFilters = [
 ];
 const countryNames = new Intl.DisplayNames('en', { type: 'region' });
 
-function ProfileDetails({ userId, initial, save, cancel, editBasic, badges }) {
-  const [values, setValues] = useState({ subjects: '', international_experience: '', match_rooms: false, show_optional_details: true, ...initial });
+function ProfileDetails({ userId, initial, save, cancel, editBasic, badges, openPrivacy }) {
+  const [values, setValues] = useState(() => ({ bio: initial.bio ?? '', interests: initial.interests ?? '',
+    languages: initial.languages ?? '', subjects: initial.subjects ?? '', international_experience: initial.international_experience ?? '' }));
   const [pending, setPending] = useState(false), [error, setError] = useState('');
   const busy = useRef(false);
   const update = (key, value) => setValues(old => ({ ...old, [key]: value }));
@@ -27,7 +28,7 @@ function ProfileDetails({ userId, initial, save, cancel, editBasic, badges }) {
     try { await save(values); } catch (e) { setError(memberError(e)); } finally { busy.current = false; setPending(false); }
   }}>
     <div className="member-section-title"><h2>A little about you</h2><button type="button" className="icon-button" aria-label="Close profile details" disabled={pending} onClick={cancel}><X size={19} /></button></div>
-    <p>Use Profile privacy below to choose whether optional details appear on your card or in recommendations.</p>
+    {openPrivacy && <button type="button" className="text-button" onClick={openPrivacy}>Profile privacy settings</button>}
     <AvatarEditor userId={userId} name="You" path={initial.avatar_path} disabled={pending} />
     <ProfileBadges badges={badges} />
     <label>Bio<textarea rows={3} maxLength={280} value={values.bio} onChange={e => update('bio', e.target.value)} placeholder="What brought you here?" /></label>
@@ -35,13 +36,6 @@ function ProfileDetails({ userId, initial, save, cancel, editBasic, badges }) {
     <label>Languages spoken<input maxLength={120} value={values.languages} onChange={e => update('languages', e.target.value)} placeholder="Turkish, English…" /><small>Separate languages with commas.</small></label>
     <label>Academic subjects (optional)<input maxLength={160} value={values.subjects} onChange={e => update('subjects', e.target.value)} placeholder="IB, chemistry, economics…" /><small>Separate subjects with commas.</small></label>
     <label>International experiences (optional)<input maxLength={180} value={values.international_experience} onChange={e => update('international_experience', e.target.value)} placeholder="Student exchange, studying abroad…" /><small>Use short, comma-separated topics for recommendations.</small></label>
-    <fieldset className="profile-privacy">
-      <legend>Profile privacy</legend>
-      <label className="member-setting"><input type="checkbox" checked={values.show_optional_details} onChange={e => update('show_optional_details', e.target.checked)} /><span>Share optional profile details<small>Bio, interests, languages, subjects, and international experiences stay saved when hidden from other members, search, and recommendations.</small></span></label>
-      <label className="member-setting"><input type="checkbox" checked={values.discoverable} onChange={e => update('discoverable', e.target.checked)} /><span>Show me in member discovery<small>Turning this off keeps your profile available to existing friends and pending requests.</small></span></label>
-      <label className="member-setting"><input type="checkbox" checked={values.allow_requests} onChange={e => update('allow_requests', e.target.checked)} /><span>Allow new friend requests</span></label>
-      <label className="member-setting"><input type="checkbox" checked={values.match_rooms} onChange={e => update('match_rooms', e.target.checked)} /><span>Use shared discussion rooms for recommendations<small>Room matches appear when both students choose this setting.</small></span></label>
-    </fieldset>
     {error && <p className="error" role="alert">{error}</p>}
     <div className="dialog-actions"><button className="primary" disabled={pending}>{pending ? 'Saving…' : 'Save details'}</button><button type="button" className="text-button" disabled={pending} onClick={editBasic}>Edit name and school</button></div>
   </form>;
@@ -61,7 +55,7 @@ function ProfileTopics({ interests, languages, subjects }) {
 export function MembersPage({
   userId, eligible, signIn, openConversation, countryCode = null, cityId = null, schoolName = null, clearCountry,
   startEditing = false, editDetails = false, startRecommended = false, clearRecommendations, clearProfileEdit,
-  campus = null, profileLocationKey, editBasic = signIn, onReport, onInvite, api = membersApi, messageApi = messagingApi,
+  campus = null, profileLocationKey, editBasic = signIn, onReport, onInvite, openPrivacy, api = membersApi, messageApi = messagingApi,
 }) {
   const placeKey = JSON.stringify([countryCode, cityId, schoolName, startRecommended]);
   const [directory, setDirectory] = useState({ placeKey, section: startRecommended ? 'recommended' : 'discover', draft: '', query: '', page: 0 });
@@ -150,7 +144,7 @@ export function MembersPage({
         <button aria-pressed={profileTab === 'globe'} onClick={() => setProfileTab('globe')}>Student Globe</button>
       </div>
       {profileTab === 'globe' ? <GlobeProfile key={profileLocationKey} api={api} campus={campus} editBasic={editBasic} close={closeProfile} focusHeading={startEditing} /> :
-        visible?.own && <ProfileDetails userId={userId} badges={visible.badges?.[userId] ?? (visible.badges ? [] : undefined)} initial={visible.own} cancel={closeProfile} editBasic={editBasic} save={async values => { await api.save(values); closeProfile(); await latestRefresh.current(); }} />}
+        visible?.own && <ProfileDetails userId={userId} badges={visible.badges?.[userId] ?? (visible.badges ? [] : undefined)} initial={visible.own} cancel={closeProfile} editBasic={editBasic} openPrivacy={openPrivacy} save={async values => { await api.save(values); closeProfile(); await latestRefresh.current(); }} />}
     </div>}
     <div className="members-toolbar"><div className="view-switch">{tabs.map(([value, label]) => <button key={value} aria-pressed={section === value} onClick={() => changeSection(value)}>{label}{value === 'requests' && visible?.incoming_count > 0 && <span className="unread-badge" aria-label={`${visible.incoming_count} incoming friend requests`}>{visible.incoming_count}</span>}{value === 'friends' && visible?.friends_count > 0 && <span className="member-count">{visible.friends_count}</span>}</button>)}</div>
       <form className="member-search-form" onSubmit={event => { event.preventDefault(); setDirectory(previous => ({ ...previous, query: draft.trim(), page: 0 })); }}>

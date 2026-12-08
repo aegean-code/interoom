@@ -521,3 +521,93 @@ test('study groups provide searchable metadata and gate private discussions, vot
   assert.deepEqual(await groups(8, privateId), []);
   assert.equal((await db.query('select count(*)::int as total from public.posts where room_id=$1', [targetRoom])).rows[0].total, 2);
 });
+
+test('in-app mutes apply to new events without removing old alerts or underlying messages', async () => {
+  const mute = (n, kind, enabled = false) => as(n, 'select public.set_notification_preference($1,$2)', [kind, enabled]);
+  const preferences = n => rpc(n, 'select public.notification_preferences() as value');
+  const notices = async reply => (await db.query('select recipient_id, kind from public.notifications where reply_id=$1 order by recipient_id', [reply])).rows;
+  const [discussion] = await as(7, "insert into public.posts(room_id,body) values('general','Notification preferences') returning id");
+  const addReply = (n, body, nonce, parent) => saveReply(n, discussion.id, body, [], { request: id(nonce), parent });
+  assert.deepEqual(await preferences(7), []);
+  await assert.rejects(() => as(null, 'select public.notification_preferences()', [], 'anon'), denied);
+  await assert.rejects(() => preferences(null), denied);
+  await assert.rejects(() => as(7, 'select * from interoom_private.notification_mutes'), denied);
+  await assert.rejects(() => mute(7, 'account_security'), { code: '22P02' });
+  const parent = await addReply(8, 'A visible first reply', 156);
+  assert.deepEqual(await notices(parent), [{ recipient_id: id(7), kind: 'reply' }]);
+  await mute(7, 'post_reply');
+  assert.deepEqual(await preferences(7), ['post_reply']);
+  assert.deepEqual(await preferences(8), []);
+  assert.deepEqual(await notices(await addReply(8, 'Muted top-level reply', 157)), []);
+  assert.deepEqual(await notices(await addReply(8, 'Hello @campus_member_7', 158)), [{ recipient_id: id(7), kind: 'mention' }]);
+  assert.deepEqual(await notices(parent), [{ recipient_id: id(7), kind: 'reply' }]);
+  const nested = await addReply(9, 'Direct reply to a comment', 159, parent);
+  assert.deepEqual(await notices(nested), [{ recipient_id: id(8), kind: 'reply' }]);
+  await mute(8, 'comment_reply');
+  assert.deepEqual(await notices(await addReply(9, 'Muted comment reply', 160, parent)), []);
+  await mute(7, 'mention');
+  assert.deepEqual(await notices(await addReply(8, 'Muted mention @campus_member_7', 161)), []);
+  await mute(7, 'post_reply', true);
+  assert.deepEqual(await notices(await addReply(8, 'New replies restored', 162)), [{ recipient_id: id(7), kind: 'reply' }]);
+
+  const dm = await rpc(7, 'select public.dm_start_conversation($1) as value', [id(9)]);
+  await as(7, 'select public.dm_send_message($1,$2,$3)', [dm, 'First private fixture', id(163)]);
+  const dmNotice = async () => (await db.query('select version,read_at,message_sequence from public.notifications where conversation_id=$1', [dm])).rows[0];
+  const before = await dmNotice();
+  assert.equal(before.read_at, null);
+  await mute(9, 'dm');
+  await as(7, 'select public.dm_send_message($1,$2,$3)', [dm, 'Muted alert but delivered text', id(164)]);
+  assert.deepEqual(await dmNotice(), before);
+  const messages = await as(9, 'select body from public.dm_get_messages($1,null)', [dm]);
+  assert.ok(messages.some(message => message.body === 'Muted alert but delivered text'));
+  await mute(9, 'dm', true);
+  await as(7, 'select public.dm_send_message($1,$2,$3)', [dm, 'New alerts restored', id(165)]);
+  assert.equal(Number((await dmNotice()).version), Number(before.version) + 1);
+});
+
+test('settings reuse member privacy and unblock only the current member’s relationships', async () => {
+  const detail = async n => (await as(n, 'select discoverable,show_optional_details,allow_requests,match_rooms,bio from public.member_details'))[0];
+  await as(8, "select public.edit_profile_content('Existing bio','Chess','English','Math','Exchange')");
+  assert.deepEqual(await detail(8), { discoverable: true, show_optional_details: true, allow_requests: true, match_rooms: false, bio: 'Existing bio' });
+  await as(8, 'select public.set_profile_privacy(false,false,false,true)');
+  assert.deepEqual(await detail(8), { discoverable: false, show_optional_details: false, allow_requests: false, match_rooms: true, bio: 'Existing bio' });
+  await as(8, "select public.edit_profile_content('Updated bio','Robotics','English','Math','Exchange')");
+  assert.deepEqual(await detail(8), { discoverable: false, show_optional_details: false, allow_requests: false, match_rooms: true, bio: 'Updated bio' });
+  assert.deepEqual((await rpc(9, "select public.social_directory('campus_member_8','discover',0) as value")).items, []);
+  assert.deepEqual(await rpc(9, 'select public.dm_search_members($1) as value', ['campus_member_8']), []);
+  await assert.rejects(() => as(null, 'select public.set_profile_privacy(false,false,false,false)', [], 'anon'), denied);
+  await assert.rejects(() => as(8, 'select public.set_campus_sharing($1,true)', [second]), stale);
+  await as(8, 'select public.set_campus_sharing($1,true)', [first]);
+  assert.equal((await rpc(8, 'select public.registration_status() as value')).institution.share_campus, true);
+  await as(8, 'select public.set_campus_sharing($1,false)', [first]);
+
+  await as(8, 'select public.dm_set_block($1,true)', [id(7)]);
+  const blocked = n => rpc(n, 'select public.list_blocked_members(0) as value');
+  assert.deepEqual(await blocked(8), [{ id: id(7), name: 'Local student 7' }]);
+  assert.deepEqual(await blocked(7), []);
+  await assert.rejects(() => as(null, 'select public.list_blocked_members(0)', [], 'anon'), denied);
+  await as(7, 'select public.dm_set_block($1,false)', [id(8)]);
+  assert.equal((await blocked(8)).length, 1);
+  await as(8, 'select public.dm_set_block($1,false)', [id(7)]);
+  assert.deepEqual(await blocked(8), []);
+});
+
+test('study group notification mutes preserve membership and discussion activity', async () => {
+  const group = await rpc(6, `select public.study_group_create('Biology study', 'Practice questions and share notes after class.', array['Biology'], true) as value`);
+  const groupRoom = `campus-study-${group}`;
+  const mute = (n, key) => as(n, 'select public.set_notification_preference($1,false)', [key]);
+  const notices = async kind => (await db.query('select id from public.notifications where kind=$1 and study_group_room_id=$2', [kind, groupRoom])).rows;
+  await mute(6, 'study_request');
+  await as(9, 'select public.study_group_membership($1,true)', [group]);
+  assert.deepEqual(await notices('study_request'), []);
+  const [request] = await rpc(6, 'select public.study_group_requests($1,0) as value', [group]);
+  assert.equal(request.member_id, id(9));
+  await mute(9, 'study_approved');
+  await as(6, 'select public.study_group_review($1,$2,$3,true)', [group, id(9), request.requested_at]);
+  assert.deepEqual(await notices('study_approved'), []);
+  const [discussion] = await as(6, "insert into public.posts(room_id,body) values($1,'Private study notes') returning id", [groupRoom]);
+  await mute(6, 'study_discussion');
+  const reply = await saveReply(9, discussion.id, 'Group reply without a bell alert', [], { request: id(166) });
+  assert.deepEqual(await notices('reply'), []);
+  assert.deepEqual(await as(6, 'select id from public.replies where id=$1', [reply]), [{ id: reply }]);
+});
