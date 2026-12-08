@@ -16,7 +16,7 @@
 }
 
 .student-globe-map canvas:focus-visible {
-  outline: 2px solid #a45b3e;
+  outline: 2px solid var(--focus);
   outline-offset: 1px;
 }
 
@@ -38,13 +38,13 @@
   width: 35px;
   height: 35px;
   padding: 0;
-  border: 1px solid #cfc4ad;
+  border: 1px solid var(--control-line);
   border-radius: 5px;
-  color: #304b3e;
-  background: #fffcf3;
+  color: var(--ink-soft);
+  background: var(--paper);
 }
 
-.student-globe-map-controls button:hover:not(:disabled) { background: #ece7d8; }
+.student-globe-map-controls button:hover:not(:disabled) { background: var(--surface-warm); }
 
 .student-globe-tooltip {
   position: absolute;
@@ -52,8 +52,8 @@
   max-width: min(190px, calc(100% - 20px));
   padding: 5px 9px;
   border-radius: 4px;
-  color: #fffbed;
-  background: #304b3e;
+  color: var(--on-green);
+  background: var(--green-fill);
   font-size: 12px;
   line-height: 1.3;
   text-align: center;
@@ -62,13 +62,13 @@
 }
 
 .student-globe-city-label {
-  border: 1px solid #b9977d;
-  color: #753a27;
-  background: #fffcf3;
+  border: 1px solid var(--accent-line);
+  color: var(--accent-hover);
+  background: var(--paper);
   font-weight: 700;
 }
 
-.student-globe-campus-label.student-globe-city-label { border-color: #839683; color: #345744; }
+.student-globe-campus-label.student-globe-city-label { border-color: var(--control-line); color: var(--success); }
 
 @media (pointer: coarse) {
   .student-globe-map-controls button {

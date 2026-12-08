@@ -1,8 +1,8 @@
 .getting-started { max-width: 640px; }
 .getting-started-tasks { list-style: none; margin: 0 0 20px; padding: 0; border: 1px solid var(--line); border-radius: 7px; background: var(--paper); }
 .getting-started-tasks li + li { border-top: 1px solid var(--line); }
-.getting-started-tasks button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 58px; border: 0; background: transparent; color: #263b32; padding: 10px 14px; font-size: 14px; text-align: left; }
+.getting-started-tasks button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 58px; border: 0; background: transparent; color: var(--ink); padding: 10px 14px; font-size: 14px; text-align: left; }
 .getting-started-tasks button:hover { background: var(--accent-soft); }
-.getting-started-icon { display: grid; place-items: center; width: 34px; height: 34px; flex: 0 0 34px; border-radius: 5px; background: #eef0e7; color: #46604d; }
-.getting-started-complete { display: inline-flex; color: #46604d; }
+.getting-started-icon { display: grid; place-items: center; width: 34px; height: 34px; flex: 0 0 34px; border-radius: 5px; background: var(--sage); color: var(--ink-soft); }
+.getting-started-complete { display: inline-flex; color: var(--ink-soft); }
 .getting-started-tasks button > svg { margin-left: auto; color: var(--accent); }
