@@ -6,7 +6,7 @@ function cityLabel(city) {
   return city.region && city.region !== city.label ? `${city.label}, ${city.region}` : city.label;
 }
 
-function GlobeProfileEditor({ api, profile, campus, editBasic }) {
+function GlobeProfileEditor({ api, profile, campus, editBasic, manageCampus }) {
   const [saved, setSaved] = useState(profile);
   const [city, setCity] = useState(profile.city);
   const [shareSchool, setShareSchool] = useState(profile.share_school);
@@ -110,7 +110,7 @@ function GlobeProfileEditor({ api, profile, campus, editBasic }) {
     {campus ? <div className="globe-profile-status">
       <p>{campus.name} · Campus sharing {campus.share_campus ? 'on' : 'off'}</p>
       <p>When you share a verified campus, the globe uses the campus city.</p>
-      <button type="button" className="text-button" disabled={pending} onClick={editBasic}>Edit campus sharing</button>
+      {!manageCampus && <button type="button" className="text-button" disabled={pending} onClick={editBasic}>Edit campus sharing</button>}
     </div> : school ? <label className="globe-school-setting">
       <input type="checkbox" checked={shareSchool} disabled={pending || !city} onChange={event => { setShareSchool(event.target.checked); setNotice(''); }} />
       <span>Include my school in group counts on the Student Globe <small>{city ? school : 'Choose a city to make this option available.'}</small></span>
@@ -124,7 +124,7 @@ function GlobeProfileEditor({ api, profile, campus, editBasic }) {
   </form>;
 }
 
-export function GlobeProfile({ api, campus, editBasic, close, focusHeading }) {
+export function GlobeProfile({ api, campus, editBasic, close, focusHeading, manageCampus = false }) {
   const [result, setResult] = useState(null);
   const [attempt, setAttempt] = useState(0);
   const heading = useRef(null);
@@ -151,9 +151,9 @@ export function GlobeProfile({ api, campus, editBasic, close, focusHeading }) {
   return <section className="member-profile-form globe-profile" aria-labelledby={headingId}>
     <div className="member-section-title">
       <h2 id={headingId} ref={heading} tabIndex={-1}>Your place on the globe</h2>
-      <button type="button" className="icon-button" aria-label="Close Student Globe settings" onClick={close}><X size={19} /></button>
+      {close && <button type="button" className="icon-button" aria-label="Close Student Globe settings" onClick={close}><X size={19} /></button>}
     </div>
-    {result?.profile ? <GlobeProfileEditor api={api} profile={result.profile} campus={campus} editBasic={editBasic} /> : result?.error ?
+    {result?.profile ? <GlobeProfileEditor api={api} profile={result.profile} campus={campus} editBasic={editBasic} manageCampus={manageCampus} /> : result?.error ?
       <p className="error" role="alert">Couldn’t load your globe settings. <button className="text-button" onClick={() => { setResult(null); setAttempt(attempt + 1); }}>Try again</button></p> :
       <p className="globe-profile-status" role="status">Loading globe settings…</p>}
   </section>;

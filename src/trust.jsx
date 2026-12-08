@@ -5,6 +5,7 @@ import { AmbassadorAdmin } from './ambassadors';
 import { AdminAnalytics } from './analytics';
 import { createTrustApi, schoolWebsite, trustError } from './trust-api';
 import { CampusAdmin } from './campus-admin';
+import { ReplyReportImages } from './post-images';
 import './trust.css';
 
 export const trustApi = createTrustApi(supabase);
@@ -107,7 +108,8 @@ export function ReviewCard({ kind, item, userId, api, onChanged, campus = false 
       {item.status === 'pending' && <p className="trust-hint">Confirm current school affiliation and international student eligibility through independently trusted evidence. A confirmed email establishes ownership of that address.</p>}
     </> : <>
       {campus ? (item.hidden && <p>Content hidden</p>) : <p><strong>{item.kind === 'user' ? 'Reported member' : item.kind === 'dm' ? 'Reported private message' : item.kind === 'message' ? 'Room chat message' : item.kind === 'reply' ? 'Reply' : item.kind === 'study_group' ? 'Study group' : 'Post'}</strong> · Reported by {item.reporter_name || 'Deleted member'}{item.hidden && ' · Content hidden'}</p>}
-      <p><strong>Reason: </strong>{item.reason}</p>{item.kind !== 'user' && <blockquote className="trust-copy">{item.body_snapshot || 'Content was already unavailable when this report was imported.'}</blockquote>}
+      <p><strong>Reason: </strong>{item.reason}</p>{item.kind !== 'user' && !(item.kind === 'reply' && item.body_snapshot === '') && <blockquote className="trust-copy">{item.body_snapshot || 'Content was already unavailable when this report was imported.'}</blockquote>}
+      {item.kind === 'reply' && item.may_review !== false && <ReplyReportImages reportId={item.id} />}
       {item.kind === 'dm' && <p className="trust-hint">Only the reported message is shown. Reviewing or dismissing records your decision; it does not delete the message or restrict an account.</p>}
       {item.kind !== 'dm' && item.kind !== 'user' && !item.content_available && <p>Original content has been deleted. The report snapshot remains available for review.</p>}
     </>}

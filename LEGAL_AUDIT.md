@@ -95,3 +95,25 @@ Applicability depends on the operator, user locations, how Interoom targets mark
 2. Deploy the compatible frontend and verify profile loading/editing for both account types, badge rendering, existing discussion attribution, report privacy and the help links. Policy publication requires completed operator details and approved text.
 3. Apply the affiliation privacy migration after the new frontend is in service. Verify PostgREST column privileges, embeds, both account types, old bookmarks, city count suppression, private messages and staff moderation with controlled test identities. Old tabs cached from before the app transition may require a reload because they request fields that have been restricted.
 4. Confirm new header behavior and first-load network activity across production domains. Complete the linked documents and publish approved legal notices after the missing details and workflow commitments are verified.
+
+## Interoom 2.2 account rights design
+
+This design covers self-service export and deletion. The operator and counsel still need to approve retention, shared-content treatment, jurisdiction deadlines, proxy requests, and evidence holds before implementation.
+
+### Request and identity
+
+- Require a current Supabase session and recent reauthentication through the member’s connected email or OAuth method. Bind the confirmation and the queued request to the authenticated user ID. The server should reject expired confirmations, mismatched identities and concurrent destructive requests.
+- Show export and deletion consequences before confirmation. Require a separate, deliberate final confirmation for deletion and offer a cancellation window before processing. Record minimal request and decision metadata in a private queue visible only to the accountable operator.
+
+### Export
+
+- Derive scope from the authenticated owner. Include the member’s profile, settings, own discussion contributions and images, enrolled communities, verification requests and relationship settings to the extent approved by the operator. For DMs, reports and other shared records, review third-party rights and private moderator information before deciding the response fields.
+- Generate a versioned JSON archive with readable descriptions and eligible media. Exclude credentials, sessions, internal moderation notes and private account data belonging to other members. Put the result in private storage with a short download deadline. Require reauthentication to retrieve it and expire the file through a retryable cleanup job.
+
+### Deletion
+
+- Inventory database and Storage dependencies. The current schema includes profile references in DMs, blocks, evidence, notification ledgers, role and badge records, participation history, verification and institution records, invitation attribution, and image upload ledgers. Classify each as delete, anonymize, or retain under a documented obligation before designing the worker.
+- Fence the account at the application and RLS boundaries and revoke sessions before the destructive stage. Supabase access tokens can outlive an Auth account deletion. Verify that existing JWTs lose access to private media, discussions and messaging before proceeding. Delete the Auth identity after owned dependencies and audit obligations have been handled.
+- Decide whether shared discussions and peer messages remain as anonymized history. Remove account attribution and personal media according to that decision while preserving other members’ rights. Use an explicit former-member state wherever needed. Review text and media that include a person’s details even after the author identity is removed.
+- Keep only evidence subject to the applicable retention or hold, with restricted reviewer access and documented expiry. Delete unheld image objects via the Storage API. Record deletion completion and how restored backups will reapply completed requests until the backups expire.
+- Rehearse the worker on isolated accounts with nested replies, media, active sessions, group ownership, open and resolved reports, message history, and backup restores. Verify that retries resume from the last completed step and every peer can still access their authorized shared history. Require operator approval before testing deletion against any existing account.

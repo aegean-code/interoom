@@ -103,6 +103,36 @@ test('the upload handler validates the actual bytes before marking the stored im
   assert.deepEqual(calls.slice(-3), ['post_image_reserve', residentImageId + '.jpg', 'post_images']);
 });
 
+test('report media is read only for an authorized case and exact captured image', async t => {
+  const { default: handler } = await import('../api/post-images.js');
+  isolatedImageEnvironment(t);
+  const report = '87000000-0000-4000-8000-000000000092';
+  const unrelated = '87000000-0000-4000-8000-000000000093';
+  let reads = 0;
+  t.mock.method(globalThis, 'fetch', async (input, init) => {
+    const url = new URL(input instanceof Request ? input.url : input);
+    const headers = new Headers(init.headers);
+    if (url.pathname === '/rest/v1/rpc/reply_report_images') {
+      assert.deepEqual(JSON.parse(init.body), { report_id: report });
+      return headers.get('authorization') === 'Bearer moderator'
+        ? Response.json([{ id: residentImageId, position: 1 }])
+        : Response.json({ code: '42501', message: 'Evidence unavailable' }, { status: 403 });
+    }
+    assert.equal(url.pathname, `/storage/v1/object/post-images/${residentImageId}.jpg`);
+    reads++;
+    return new Response(new Uint8Array([255, 216, 255]));
+  });
+  const read = (id, viewer) => handler.fetch(new Request(`https://interoom.example/api/post-images?id=${id}&report=${report}`, {
+    headers: viewer ? { Authorization: `Bearer ${viewer}` } : undefined,
+  }));
+  assert.equal((await read(residentImageId)).status, 401);
+  assert.equal((await read(residentImageId, 'reporter')).status, 404);
+  assert.equal((await read(unrelated, 'moderator')).status, 404);
+  assert.equal(reads, 0);
+  assert.equal((await read(residentImageId, 'moderator')).status, 200);
+  assert.equal(reads, 1);
+});
+
 test('the cleanup route requires its own secret and removes blob contents before clearing metadata', async t => {
   const { default: cleanup } = await import('../api/post-image-cleanup.js');
   isolatedImageEnvironment(t);

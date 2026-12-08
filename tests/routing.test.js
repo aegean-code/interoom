@@ -97,3 +97,11 @@ test('the welcome link opens the popular discussion feed and survives reload', (
   assert.deepEqual(currentRoute(url), { roomId: null, view: 'posts', sort: 'popular' });
   assert.deepEqual(currentRoute(new URL('/?sort=unknown', local)), { roomId: null, view: 'posts' });
 });
+
+test('settings sections are reloadable on both the main and room origins', () => {
+  const location = new URL('https://study.interoom.org/?view=chat');
+  const url = roomUrl(null, 'settings', location, true, null, null, null, { settingsSection: 'privacy' });
+  assert.equal(url, 'https://study.interoom.org/?view=settings&section=privacy');
+  assert.deepEqual(currentRoute(new URL(url)), { roomId: null, view: 'settings', settingsSection: 'privacy' });
+  assert.deepEqual(currentRoute(new URL('/?view=settings&section=unknown', location)), { roomId: null, view: 'settings', settingsSection: 'appearance' });
+});

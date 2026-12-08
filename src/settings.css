@@ -1,0 +1,47 @@
+.settings-page { max-width: 940px; }
+.settings-heading { margin-bottom: 26px; }
+.settings-heading h1:focus { outline: none; }
+.settings-layout { display: grid; grid-template-columns: 185px minmax(0, 1fr); gap: 28px; align-items: start; }
+.settings-nav { display: grid; gap: 5px; }
+.settings-nav a { display: flex; align-items: center; min-height: 44px; padding: 9px 12px; border-radius: 6px; text-decoration: none; color: var(--ink); font-size: 14px; }
+.settings-nav a:hover { background: var(--paper); }
+.settings-nav a[aria-current="page"] { background: var(--accent-soft); color: var(--accent); font-weight: 700; }
+.settings-panel { min-width: 0; padding: clamp(16px, 4vw, 30px); border: 1px solid var(--line); border-radius: 8px; background: var(--paper); }
+.settings-panel h2 { font-family: Georgia, 'Times New Roman', serif; font-size: 29px; font-weight: 400; margin-bottom: 24px; }
+.settings-panel h3 { font-size: 16px; margin: 0 0 9px; }
+.settings-panel p { line-height: 1.55; }
+.settings-group { padding-top: 20px; margin-top: 22px; border-top: 1px solid var(--line); }
+.settings-hint, .settings-check small { color: var(--muted); font-size: 13px; line-height: 1.5; }
+.settings-themes { border: 0; margin: 0; padding: 0; min-inline-size: 0; }
+.settings-themes legend { font-weight: 600; font-size: 14px; margin-bottom: 12px; padding: 0; }
+.settings-themes .settings-hint { margin: 14px 0 0; }
+.theme-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }
+.theme-options label { display: grid; justify-items: start; align-content: center; gap: 8px; min-width: 0; padding: 12px; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; font-size: 14px; }
+.theme-options label:has(:checked) { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.theme-options input, .settings-check input { width: 17px; height: 17px; margin: 0; accent-color: var(--accent); }
+.settings-checklist { margin-bottom: 16px; }
+.settings-check { display: flex; align-items: flex-start; gap: 11px; padding: 11px 0; min-height: 44px; cursor: pointer; font-size: 14px; }
+.settings-check + .settings-check { border-top: 1px solid var(--line); }
+.settings-check input { flex-shrink: 0; margin-top: 2px; }
+.settings-check small, .settings-account small { display: block; margin-top: 5px; }
+.settings-group > .dm-settings, .settings-location .member-profile-form { margin: 0; padding: 0; border: 0; background: transparent; }
+.settings-location .member-section-title h2 { margin-bottom: 12px; font-family: inherit; font-size: 16px; font-weight: 700; }
+.settings-location .globe-profile + .settings-check { margin-top: 12px; }
+.settings-blocked { list-style: none; margin: 0; padding: 0; }
+.settings-blocked li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; border-bottom: 1px solid var(--line); }
+.settings-blocked span, .settings-account dd { overflow-wrap: anywhere; }
+.settings-blocked button, .settings-panel .danger, .settings-panel .account { min-height: 44px; }
+.settings-account { margin: 0 0 18px; }
+.settings-account dt { font-size: 13px; color: var(--muted); font-weight: 600; }
+.settings-account dd { margin: 4px 0 16px; }
+.settings-account small { color: var(--muted); }
+@media (max-width: 700px) {
+  .settings-layout { grid-template-columns: minmax(0, 1fr); gap: 15px; }
+  .settings-heading { margin-bottom: 16px; }
+  .settings-nav { display: flex; flex-wrap: wrap; gap: 4px; }
+  .settings-nav a { font-size: 13px; padding-inline: 9px; }
+}
+@media (max-width: 390px) {
+  .theme-options { grid-template-columns: 1fr; }
+  .theme-options label { grid-template-columns: auto 1fr auto; align-items: center; }
+}

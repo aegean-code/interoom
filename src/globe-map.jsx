@@ -173,6 +173,16 @@ function drawGlobe(canvas, { size, center, zoom, projection, pins, selectedCode,
   }
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
+  const dark = document.documentElement.dataset.theme === 'dark';
+  const colors = dark ? {
+    orbit: '#637c6a', seaStart: '#2b4237', seaEnd: '#1d3028', land: '#546b56',
+    border: '#9ab19c', selected: '#a36c50', selectedEdge: '#edb798', grid: '#8da29555',
+    shade: '#15261c55', edge: '#78927c', campus: '#294b3a', catalog: '#395345', student: '#a05237', pinEdge: '#eee7d9',
+  } : {
+    orbit: '#b5b8a5', seaStart: '#edf0df', seaEnd: '#dce6d2', land: '#afbfa3',
+    border: '#fafbedd6', selected: '#d5b79b', selectedEdge: '#a68166', grid: '#4d68514f',
+    shade: '#3c554024', edge: '#82977d', campus: '#345744', catalog: '#526555', student: '#9c4b31', pinEdge: '#fff6e6',
+  };
 
   const scale = pixelSize / size;
   ctx.setTransform(scale, 0, 0, scale, 0, 0);
@@ -190,15 +200,15 @@ function drawGlobe(canvas, { size, center, zoom, projection, pins, selectedCode,
     ctx.beginPath();
     ctx.arc(midpoint, midpoint, radius + 8, 0, 2 * Math.PI);
     ctx.setLineDash([2, 5]);
-    ctx.strokeStyle = '#b5b8a5';
+    ctx.strokeStyle = colors.orbit;
     ctx.lineWidth = 1;
     ctx.stroke();
     ctx.setLineDash([]);
   }
 
   const ocean = ctx.createLinearGradient(0, midpoint - radius, size, midpoint + radius);
-  ocean.addColorStop(0, '#edf0df');
-  ocean.addColorStop(1, '#dce6d2');
+  ocean.addColorStop(0, colors.seaStart);
+  ocean.addColorStop(1, colors.seaEnd);
   draw(sphere, ocean);
   let selectedShape = countryShapes.get(selectedCode);
   if (regional && regionalDetail && zoom >= 2.5) {
@@ -208,20 +218,20 @@ function drawGlobe(canvas, { size, center, zoom, projection, pins, selectedCode,
       const group = item.code === selectedCode ? selectedLand : nearbyLand;
       group.push(item.polygon);
     }
-    draw({ type: 'GeometryCollection', geometries: nearbyLand }, '#afbfa3', 'rgba(250, 251, 237, .84)', .65);
+    draw({ type: 'GeometryCollection', geometries: nearbyLand }, colors.land, colors.border, .65);
     selectedShape = { type: 'GeometryCollection', geometries: selectedLand };
   } else {
-    draw(land, '#afbfa3');
-    draw(borders, null, 'rgba(250, 251, 237, .84)', .8);
+    draw(land, colors.land);
+    draw(borders, null, colors.border, .8);
   }
-  if (selectedShape) draw(selectedShape, '#d5b79b', '#a68166', 1);
-  draw(visibleGraticule(center, zoom), null, 'rgba(77, 104, 81, .31)', .55);
+  if (selectedShape) draw(selectedShape, colors.selected, colors.selectedEdge, 1);
+  draw(visibleGraticule(center, zoom), null, colors.grid, .55);
 
   if (radius < size * 1.08) {
     const edge = ctx.createRadialGradient(midpoint, midpoint, radius * .66, midpoint, midpoint, radius);
-    edge.addColorStop(0, 'rgba(60, 85, 64, 0)');
-    edge.addColorStop(1, 'rgba(60, 85, 64, .14)');
-    draw(sphere, edge, '#82977d');
+    edge.addColorStop(0, 'transparent');
+    edge.addColorStop(1, colors.shade);
+    draw(sphere, edge, colors.edge);
   }
 
   for (const pin of pins) {
@@ -229,7 +239,7 @@ function drawGlobe(canvas, { size, center, zoom, projection, pins, selectedCode,
     const grouped = pin.campuses?.length > 1;
     const catalogLocation = !campus && pin.place.count === 0;
     const markerSize = grouped ? 9 : regional ? 6 : 4.5;
-    const color = campus ? '#345744' : catalogLocation ? '#526555' : '#9c4b31';
+    const color = campus ? colors.campus : catalogLocation ? colors.catalog : colors.student;
     if (pin === selectedPin) {
       ctx.beginPath();
       ctx.arc(pin.x, pin.y, markerSize + 4, 0, 2 * Math.PI);
@@ -240,14 +250,14 @@ function drawGlobe(canvas, { size, center, zoom, projection, pins, selectedCode,
 
     ctx.beginPath();
     ctx.arc(pin.x, pin.y, markerSize, 0, 2 * Math.PI);
-    ctx.fillStyle = catalogLocation ? '#fff6e6' : color;
-    ctx.strokeStyle = catalogLocation ? color : '#fff6e6';
+    ctx.fillStyle = catalogLocation ? colors.pinEdge : color;
+    ctx.strokeStyle = catalogLocation ? color : colors.pinEdge;
     ctx.lineWidth = 1.5;
     ctx.fill();
     ctx.stroke();
 
     if (grouped) {
-      ctx.fillStyle = '#fff6e6';
+      ctx.fillStyle = colors.pinEdge;
       ctx.font = 'bold 10px system-ui';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
@@ -335,10 +345,16 @@ export function GlobeMap({
   const detailForFrame = dragging || adjustingCamera ? null : regionalDetail;
   useEffect(() => {
     if (!size) return;
-    const frame = requestAnimationFrame(() => drawGlobe(canvas.current, {
-      size, center, zoom, projection, pins, selectedCode, selectedPin, regional, regionalDetail: detailForFrame,
-    }));
-    return () => cancelAnimationFrame(frame);
+    let frame = 0;
+    function redraw() {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => drawGlobe(canvas.current, {
+        size, center, zoom, projection, pins, selectedCode, selectedPin, regional, regionalDetail: detailForFrame,
+      }));
+    }
+    redraw();
+    window.addEventListener('interoom-theme-change', redraw);
+    return () => { cancelAnimationFrame(frame); window.removeEventListener('interoom-theme-change', redraw); };
   }, [center, detailForFrame, pins, projection, regional, selectedCode, selectedPin, size, zoom]);
 
   const deferDetail = useCallback(() => {
