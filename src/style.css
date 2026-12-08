@@ -368,6 +368,11 @@ dialog::backdrop { background: #29242c66; }
 .reply-branch .reply-branch { margin-left: 0; padding-left: 0; border-left: 0; }
 .reply-actions { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; }
 .reply-actions button { min-height: 44px; }
+.reply-composer { display: grid; gap: 8px; }
+.reply-composer small { color: var(--muted); }
+.short-entry > .post-image-grid, .reply-image-picker .post-image-grid { max-width: 420px; }
+.short-entry > .post-image-grid:has(> :only-child), .reply-image-picker .post-image-grid:has(> :only-child) { grid-template-columns: minmax(0, 200px); }
+.reply-image-picker label { justify-self: start; min-height: 44px; }
 .reply-edit textarea { width: 100%; padding: 9px; border: 1px solid var(--line); border-radius: 5px; font-size: 16px; }
 .post-image-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0 0 14px; }
 .post-image-grid:has(> :only-child) { grid-template-columns: minmax(0, 1fr); }
@@ -377,8 +382,12 @@ dialog::backdrop { background: #29242c66; }
 .post-image-button img, .post-image-preview img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .post-image-grid:has(> :only-child) .post-image-button img { object-fit: contain; }
 .post-image-preview { position: relative; }
-.post-image-preview button { position: absolute; top: 5px; right: 5px; background: var(--paper); }
+.post-image-preview > .icon-button { position: absolute; top: 5px; right: 5px; background: var(--paper); }
+.post-image-preview > .post-image-tile { width: 100%; height: 100%; }
 .post-image-picker { display: grid; gap: 7px; }
+.post-image-picker .attachment-picker-button { display: inline-flex; align-items: center; gap: 7px; justify-self: start; min-height: 44px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 5px; color: var(--accent); font-weight: 600; cursor: pointer; }
+.attachment-picker-button:focus-within { outline: 3px solid var(--accent); outline-offset: 2px; }
+.attachment-picker-button:has(input:disabled) { opacity: .55; cursor: default; }
 .post-image-picker small { color: var(--muted); }
 .post-image-picker .post-image-grid { margin-bottom: 0; }
 .post-image-dialog { width: min(94vw, 1050px); max-width: none; padding: 12px; }

@@ -1,19 +1,26 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { ImagePlus, X } from 'lucide-react';
 import { supabase } from './community';
 import { decodePhoto, encodePhoto } from './photo-image';
+import { useAction } from './async-ui';
 
 export const postImageLimit = 4;
+export const replyImageLimit = 3;
 const endpoint = '/api/post-images';
 
 export async function uploadPostImage(image) {
   const { data: { session } } = await supabase.auth.getSession();
   if (!session) throw { photoMessage: 'Sign in again before uploading images.' };
-  const response = await fetch(endpoint, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${session.access_token}`, 'Content-Type': image.type },
-    body: image,
-  });
+  let response;
+  try {
+    response = await fetch(endpoint, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${session.access_token}`, 'Content-Type': image.type },
+      body: image,
+    });
+  } catch {
+    throw { photoMessage: 'An image couldn’t be uploaded. Check your connection and try again.' };
+  }
   const result = await response.json().catch(() => ({}));
   if (!response.ok || !result.id) throw { photoMessage: result.message || 'An image couldn’t be uploaded. Try again.' };
   return result.id;
@@ -34,27 +41,26 @@ async function preparePostImage(file) {
   } finally { bitmap.close(); }
 }
 
-function ImagePreview({ image, index, disabled, remove }) {
+function ImagePreview({ image, index }) {
   const [url, setUrl] = useState('');
   useEffect(() => {
     const preview = URL.createObjectURL(image);
     setUrl(preview);
     return () => URL.revokeObjectURL(preview);
   }, [image]);
-  return <div className="post-image-preview">
-    {url && <img src={url} alt={`Attachment ${index + 1} preview`} />}
-    <button type="button" className="icon-button" disabled={disabled} onClick={remove} aria-label={`Remove attachment ${index + 1}`}><X size={17} /></button>
-  </div>;
+  return url && <img src={url} alt={`Attachment ${index + 1} preview`} />;
 }
 
-export function PostImagePicker({ images, onChange, pending, preparing, setPreparing }) {
+export function PostImagePicker({ images, onChange, pending, preparing, setPreparing, reply = false }) {
   const [error, setError] = useState('');
+  const limitsId = useId();
+  const limit = reply ? replyImageLimit : postImageLimit;
   async function pick(event) {
     const files = Array.from(event.target.files);
     event.target.value = '';
     if (!files.length) return;
-    if (files.length + images.length > postImageLimit) {
-      setError('Choose up to four images for each post.');
+    if (files.length + images.length > limit) {
+      setError(`Choose up to ${limit} images per ${reply ? 'reply' : 'post'}.`);
       return;
     }
     setPreparing(true);
@@ -74,22 +80,26 @@ export function PostImagePicker({ images, onChange, pending, preparing, setPrepa
       setError([...new Set(failures)].join(' '));
     } finally { setPreparing(false); }
   }
-  return <div className="post-image-picker">
-    <label><ImagePlus size={17} aria-hidden="true" /> Add images
-      <input type="file" accept="image/jpeg,image/png,image/webp" multiple
-        aria-describedby="post-image-limits" onChange={pick} disabled={pending || preparing || images.length >= postImageLimit} />
+  return <div className={`post-image-picker${reply ? ' reply-image-picker' : ''}`}>
+    <label className="attachment-picker-button"><ImagePlus size={17} aria-hidden="true" /> Add images
+      <input className="sr-only" type="file" accept="image/jpeg,image/png,image/webp" multiple
+        aria-describedby={limitsId} onChange={pick} disabled={pending || preparing || images.length >= limit} />
     </label>
-    <small id="post-image-limits">{images.length} of 4 images · JPEG, PNG or WebP · up to 8 MB each</small>
+    <small id={limitsId}>{images.length} of {limit} images · JPEG, PNG or WebP · up to 8 MB each</small>
     {preparing && <small role="status">Preparing images…</small>}
     {error && <p className="error" role="alert">{error}</p>}
     {images.length > 0 && <div className="post-image-grid">
-      {images.map((image, index) => <ImagePreview key={index} image={image} index={index} disabled={pending || preparing}
-        remove={() => { onChange(images.filter(item => item !== image)); setError(''); }} />)}
+      {images.map((image, index) => <div className="post-image-preview" key={image.id ?? index}>
+        {image.id ? <PostImage id={image.id} index={index} /> : <ImagePreview image={image} index={index} />}
+        <button type="button" className="icon-button" disabled={pending || preparing}
+          onClick={() => { onChange(images.filter(item => item !== image)); setError(''); }}
+          aria-label={`Remove attachment ${index + 1}`}><X size={17} /></button>
+      </div>)}
     </div>}
   </div>;
 }
 
-function PostImage({ id, index }) {
+function PostImage({ id, index, reportId }) {
   const tile = useRef(null);
   const dialog = useRef(null);
   const [visible, setVisible] = useState(false);
@@ -112,7 +122,9 @@ function PostImage({ id, index }) {
       try {
         const { data: { session } } = await supabase.auth.getSession();
         if (!session) throw new Error('Session unavailable');
-        const response = await fetch(`${endpoint}?id=${encodeURIComponent(id)}`, {
+        const params = new URLSearchParams({ id });
+        if (reportId) params.set('report', reportId);
+        const response = await fetch(`${endpoint}?${params}`, {
           signal: controller.signal, headers: { Authorization: `Bearer ${session.access_token}` }, cache: 'no-store',
         });
         if (!response.ok) throw new Error('Image unavailable');
@@ -126,22 +138,36 @@ function PostImage({ id, index }) {
     }
     load();
     return () => { controller.abort(); if (objectUrl) URL.revokeObjectURL(objectUrl); };
-  }, [id, visible, retry]);
+  }, [id, reportId, visible, retry]);
 
   return <div ref={tile} className="post-image-tile">
-    {url ? <button className="post-image-button" onClick={() => dialog.current.showModal()} aria-label={`Open attachment ${index + 1}`}>
-      <img src={url} alt={`Post attachment ${index + 1}`} />
-    </button> : error ? <button className="text-button" onClick={() => { setError(false); setRetry(value => value + 1); }}>Retry image</button> : null}
-    {url && <dialog ref={dialog} className="post-image-dialog" aria-label={`Post attachment ${index + 1}`}>
-      <button className="icon-button" aria-label="Close image" onClick={() => dialog.current.close()}><X size={20} /></button>
-      <img src={url} alt={`Post attachment ${index + 1}`} />
+    {url ? <button type="button" className="post-image-button" onClick={() => dialog.current.showModal()} aria-label={`Open attachment ${index + 1}`}>
+      <img src={url} alt={`Attachment ${index + 1}`} />
+    </button> : error ? <button type="button" className="text-button" onClick={() => { setError(false); setRetry(value => value + 1); }}>Retry image</button> : null}
+    {url && <dialog ref={dialog} className="post-image-dialog" aria-label={`Attachment ${index + 1}`}>
+      <button type="button" className="icon-button" aria-label="Close image" onClick={() => dialog.current.close()}><X size={20} /></button>
+      <img src={url} alt={`Attachment ${index + 1}`} />
     </dialog>}
   </div>;
 }
 
-export function PostImages({ images }) {
+export function PostImages({ images, reportId }) {
   if (!images?.length) return null;
   return <div className="post-image-grid">
-    {[...images].sort((a, b) => a.position - b.position).map((image, index) => <PostImage key={image.id} id={image.id} index={index} />)}
+    {[...images].sort((a, b) => a.position - b.position).map((image, index) => <PostImage key={image.id} id={image.id} index={index} reportId={reportId} />)}
+  </div>;
+}
+
+export function ReplyReportImages({ reportId }) {
+  const [images, setImages] = useState(null);
+  const { run, pending, error } = useAction();
+  if (images) return images.length ? <PostImages images={images} reportId={reportId} /> : <p>No attachments were saved with this report.</p>;
+  return <div>
+    <button type="button" className="text-button" disabled={pending} onClick={() => run(async () => {
+      const result = await supabase.rpc('reply_report_images', { report_id: reportId });
+      if (result.error) throw result.error;
+      setImages(result.data);
+    }, 'Couldn’t load the attachment evidence. Try again.')}>{pending ? 'Loading attachments…' : 'View attachment evidence'}</button>
+    {error && <p className="error" role="alert">{error}</p>}
   </div>;
 }

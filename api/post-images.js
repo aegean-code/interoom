@@ -61,17 +61,24 @@ async function uploadImage(request) {
   return json({ id }, 201);
 }
 
+const imageUuid = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i;
+
 async function readImage(request) {
   const connection = clients(request);
   if (!connection) return failed('Post images are temporarily unavailable.', 503);
   const { viewer, service, token } = connection;
   if (!token) return failed('Sign in to view images.', 401);
-  const id = new URL(request.url).searchParams.get('id') ?? '';
-  if (!/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(id)) return failed('Image unavailable.', 404);
-  const visible = await viewer.from('post_images').select('id').eq('id', id).maybeSingle();
+  const params = new URL(request.url).searchParams;
+  const id = (params.get('id') ?? '').toLowerCase();
+  const report = params.get('report');
+  if (!imageUuid.test(id) || (report !== null && !imageUuid.test(report))) return failed('Image unavailable.', 404);
+  const visible = report === null
+    ? await viewer.from('post_images').select('id').eq('id', id).maybeSingle()
+    : await viewer.rpc('reply_report_images', { report_id: report });
   if (visible.error && visible.error.code !== '42501') return unavailable('check attachment access', visible.error);
-  if (!visible.data) return failed('Image unavailable.', 404);
-  const image = await service.storage.from(bucket).download(storagePath(visible.data.id));
+  const allowed = report === null ? visible.data?.id === id : visible.data?.some?.(item => item.id === id);
+  if (!allowed) return failed('Image unavailable.', 404);
+  const image = await service.storage.from(bucket).download(storagePath(id));
   if (image.error) return unavailable('read attachment', image.error);
   return new Response(image.data, { headers: { ...noCache, 'Content-Type': 'image/jpeg' } });
 }

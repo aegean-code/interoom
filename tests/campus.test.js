@@ -23,6 +23,14 @@ async function as(n, sql, args = [], role = 'authenticated') {
   }
 }
 const rpc = async (n, sql, args) => (await as(n, sql, args))[0]?.value;
+const saveReply = (n, postId, body, images, { parent = null, request = null, reply = null, edited = null } = {}) =>
+  rpc(n, 'select public.save_reply($1,$2,$3,$4,$5,$6,$7) as value', [postId, body, images, parent, request, reply, edited]);
+const visibleImage = (n, image, role = 'authenticated') => as(n, 'select id from public.post_images where id=$1', [image], role);
+async function stageImage(n, ready = true) {
+  const { rows: [{ value }] } = await db.query('select public.post_image_reserve($1) as value', [id(n)]);
+  if (ready) await db.query('update public.post_images set ready_at=now() where id=$1', [value]);
+  return value;
+}
 const directory = n => rpc(n, "select public.campus_directory(null,'',0) as value");
 const request = (n, target = room) => as(n, 'select public.campus_request_access($1)', [target]);
 const join = (n, target = room) => as(n, 'insert into public.room_memberships(room_id) values($1)', [target]);
@@ -241,14 +249,9 @@ test('threaded comments preserve privacy, notifications, and surviving descendan
 });
 
 test('image staging and publishing are isolated from unauthorized users and deletion preserves evidence', async () => {
-  const stage = async n => {
-    const { rows: [{ value }] } = await db.query('select public.post_image_reserve($1) as value', [id(n)]);
-    await db.query('update public.post_images set ready_at=now() where id=$1', [value]);
-    return value;
-  };
   const publish = (n, nonce, target, images) => rpc(n,
     "select public.publish_post($1,$2,'A photo','Attachments test',$3) as value", [nonce, target, images]);
-  const image = await stage(2);
+  const image = await stageImage(2);
   const nonce = id(100);
   await assert.rejects(() => as(2, 'select public.post_image_reserve($1)', [id(2)]), denied);
   await assert.rejects(() => as(2, 'select public.post_image_sweep()'), denied);
@@ -270,12 +273,80 @@ test('image staging and publishing are isolated from unauthorized users and dele
   await as(2, 'delete from public.posts where id=$1', [item.id]);
   assert.deepEqual(await as(2, 'select id from public.post_images where id=$1', [image]), []);
   assert.deepEqual(await publish(2, nonce, room, [image]), item, 'a successful request never resurrects a deleted post');
-  const disposable = await stage(2);
+  const disposable = await stageImage(2);
   await db.query("update public.post_images set created_at=now()-interval '2 days' where id in ($1,$2)", [image, disposable]);
   const { rows: [{ value: cleanup }] } = await db.query('select public.post_image_sweep() as value');
   assert.ok(cleanup.includes(disposable));
   assert.ok(!cleanup.includes(image));
   await assert.rejects(() => publish(2, id(101), room, [disposable]), { code: 'P0002' });
+});
+
+test('image-only and nested replies publish atomically, and edits preserve selected images', async () => {
+  const firstImage = await stageImage(6);
+  const secondImage = await stageImage(6, false);
+  const foreignImage = await stageImage(9);
+  const [parent] = await as(4, "insert into public.replies(post_id,body) values($1,'Parent text') returning id", [post.id]);
+  const options = { parent: parent.id, request: id(150) };
+  await assert.rejects(() => as(6, "insert into public.replies(post_id,body) values($1,'  ')", [post.id]), { code: '23514' });
+  await assert.rejects(() => saveReply(6, post.id, '', [firstImage, secondImage], options), { code: 'P0002' });
+  await assert.rejects(() => saveReply(6, post.id, 'Text', [foreignImage], options), { code: 'P0002' });
+  await assert.rejects(() => saveReply(6, post.id, 'Text', [firstImage, firstImage], options), { code: 'P0002' });
+  await assert.rejects(() => saveReply(6, post.id, 'Text', Array(4).fill(firstImage), options), { code: '22023' });
+  assert.deepEqual(await visibleImage(6, firstImage), []);
+  await db.query('update public.post_images set ready_at=now() where id=$1', [secondImage]);
+  const reply = await saveReply(6, post.id, '', [firstImage, secondImage], options);
+  assert.equal(await saveReply(6, post.id, '', [firstImage, secondImage], options), reply);
+  const thread = () => rpc(2, 'select public.post_thread_with_badges($1,$2) as value', [post.id, parent.id]);
+  const [item] = await thread();
+  assert.equal(item.body, '');
+  assert.deepEqual(item.reply_images.map(image => image.id), [firstImage, secondImage]);
+  assert.deepEqual(await visibleImage(2, firstImage), [{ id: firstImage }]);
+  assert.deepEqual(await visibleImage(9, firstImage), []);
+  await assert.rejects(() => visibleImage(null, firstImage, 'anon'), denied);
+  await assert.rejects(() => saveReply(2, post.id, 'Another author', [firstImage], { reply }), denied);
+
+  const edit = { reply, edited: item.edited_at };
+  await saveReply(6, post.id, 'Now with text', [firstImage, secondImage], edit);
+  assert.equal(await saveReply(6, post.id, 'Now with text', [firstImage, secondImage], edit), reply);
+  await assert.rejects(() => saveReply(6, post.id, 'Stale edit', [firstImage], edit), stale);
+  const [edited] = await thread();
+  assert.equal(edited.reply_images.length, 2);
+  await saveReply(6, post.id, '', [secondImage], { reply, edited: edited.edited_at });
+  assert.deepEqual(await visibleImage(2, firstImage), []);
+  assert.deepEqual((await thread())[0].reply_images, [{ id: secondImage, position: 1 }]);
+  await as(6, 'delete from public.replies where id=$1', [reply]);
+  assert.equal(await saveReply(6, post.id, '', [firstImage, secondImage], options), reply);
+  assert.deepEqual(await thread(), []);
+  await as(4, 'delete from public.replies where id=$1', [parent.id]);
+});
+
+test('reply images honor blocking and moderation, and only authorized moderators can read saved evidence', async () => {
+  const captured = await stageImage(5);
+  const laterImage = await stageImage(5);
+  const reply = await saveReply(5, post.id, '', [captured], { request: id(151) });
+  await as(4, 'select public.dm_set_block($1,true)', [id(5)]);
+  assert.deepEqual(await visibleImage(4, captured), []);
+  await as(4, 'select public.dm_set_block($1,false)', [id(5)]);
+  await assert.rejects(() => as(9, "insert into public.reports(target_kind,target_id,reason) values('reply',$1,'Cannot read this reply')", [reply]), denied);
+  await as(6, "insert into public.reports(target_kind,target_id,reason) values('reply',$1,'Review the attachment')", [reply]);
+  const caseItem = (await rpc(4, 'select public.campus_reports($1,0) as value', [room])).find(item => item.reason === 'Review the attachment');
+  assert.ok(caseItem);
+  const evidence = n => rpc(n, 'select public.reply_report_images($1) as value', [caseItem.id]);
+  await assert.rejects(() => evidence(6), denied);
+  await assert.rejects(() => evidence(9), denied);
+  assert.deepEqual(await evidence(4), [{ id: captured, position: 1 }]);
+  await saveReply(5, post.id, 'Revised reply', [laterImage], { reply });
+  await as(4, "select public.trust_review_report($1,$2,'hide','Reviewed the attachment evidence')", [caseItem.id, caseItem.version]);
+  assert.deepEqual(await visibleImage(6, laterImage), []);
+  assert.deepEqual(await evidence(1), [{ id: captured, position: 1 }]);
+  await as(4, "select public.trust_review_report($1,$2,'restore','Restored after review')", [caseItem.id, caseItem.version + 1]);
+  await as(5, 'delete from public.replies where id=$1', [reply]);
+  assert.deepEqual(await visibleImage(6, laterImage), []);
+  assert.deepEqual(await evidence(1), [{ id: captured, position: 1 }]);
+  await db.query("update public.post_images set created_at=now()-interval '2 days' where id in ($1,$2)", [captured, laterImage]);
+  const { rows: [{ value: cleanup }] } = await db.query('select public.post_image_sweep() as value');
+  assert.ok(cleanup.includes(laterImage));
+  assert.ok(!cleanup.includes(captured));
 });
 
 test('one feed request returns only visible cards and keeps Latest pages stable across inserts', async () => {
@@ -406,6 +477,11 @@ test('study groups provide searchable metadata and gate private discussions, vot
   const nextPost = await rpc(6, "select public.publish_post($1,$2,'Resources','Review the shared course notes',$3) as value", [id(81), targetRoom, [image]]);
   assert.deepEqual(await as(8, 'select id from public.post_images where id=$1', [image]), []);
   assert.deepEqual(await as(9, 'select id from public.post_images where id=$1', [image]), [{ id: image }]);
+  const replyImage = await stageImage(9);
+  await assert.rejects(() => saveReply(8, firstPost.id, '', [replyImage], { request: id(152) }), denied);
+  await saveReply(9, firstPost.id, 'Attached resources', [replyImage], { request: id(152) });
+  assert.deepEqual(await visibleImage(6, replyImage), [{ id: replyImage }]);
+  assert.deepEqual(await visibleImage(8, replyImage), []);
   await as(9, "insert into public.replies(post_id,body) values($1,'Thanks for sharing @campus_member_8')", [firstPost.id]);
   assert.ok((await rpc(6, 'select public.notice_inbox(0) as value')).items.some(n => n.kind === 'reply' && n.post_id === firstPost.id));
   assert.ok(!(await rpc(8, 'select public.notice_inbox(0) as value')).items.some(n => n.room_id === targetRoom));
@@ -438,6 +514,7 @@ test('study groups provide searchable metadata and gate private discussions, vot
   await moderate(6, privateId, nextPost.id, 'hide');
   assert.deepEqual(await as(9, 'select id from public.posts where id=$1', [nextPost.id]), []);
   await change(9, privateId, false);
+  assert.deepEqual(await visibleImage(9, replyImage), []);
   assert.equal((await groups(9, privateId))[0].can_discuss, false);
   assert.ok(!(await rpc(9, 'select public.notice_inbox(0) as value')).items.some(n => n.room_id === targetRoom));
   await change(6, privateId, false);
