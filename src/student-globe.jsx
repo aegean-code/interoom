@@ -64,7 +64,16 @@ function PanelState({ Icon, title, role, children }) {
   </div>;
 }
 
-function PlaceList({ title, places, Icon, choose }) {
+function CountryFlag({ code }) {
+  const [failed, setFailed] = useState(false);
+  // Flag images render consistently on Windows, where regional emoji can be letters.
+  const country = /^[a-z]{2}$/i.test(code || '') ? code.toLowerCase() : null;
+  if (!country || failed) return <Globe2 size={17} aria-hidden="true" />;
+  return <img src={`https://flagcdn.com/w40/${country}.png`} alt="" width="28" height="21"
+    loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setFailed(true)} />;
+}
+
+function PlaceList({ title, places, Icon, choose, flags = false }) {
   const [query, setQuery] = useState('');
   const term = searchable(query.trim());
   const filtered = places.filter(place => [place.label, place.region, place.code]
@@ -78,7 +87,7 @@ function PlaceList({ title, places, Icon, choose }) {
     {filtered.length > 0 ? <ul className="globe-places" aria-label={title}>
       {filtered.map(place => <li key={place.id ?? place.code ?? place.label}>
         <button type="button" onClick={() => choose(place)}>
-          <span className="globe-place-icon"><Icon size={17} aria-hidden="true" /></span>
+          <span className="globe-place-icon">{flags ? <CountryFlag code={place.code} /> : <Icon size={17} aria-hidden="true" />}</span>
           <span className="globe-place-name"><strong>{place.label}</strong>{regionLabel(place) && <small>{regionLabel(place)}</small>}</span>
           <span className="globe-place-count">{placeSummary(place)}</span>
           <ChevronRight className="globe-place-next" size={15} aria-hidden="true" />
@@ -116,7 +125,7 @@ function PlacePanel({ countries, placeData, country, city, schools, school, clus
       </>}
     </nav>}
     <header className={`globe-country-heading${selected ? ' globe-place-heading' : ''}`}>
-      {selected && <span className="globe-heading-icon"><PlaceIcon size={21} aria-hidden="true" /></span>}
+      {selected && <span className="globe-heading-icon">{country && !city ? <CountryFlag code={country.code} /> : <PlaceIcon size={21} aria-hidden="true" />}</span>}
       <div>
         <h2 ref={heading} tabIndex={-1}>{selected?.label || 'Countries'}</h2>
         {selected ? <p>{details.filter(Boolean).join(' · ')}</p>
@@ -132,7 +141,7 @@ function PlacePanel({ countries, placeData, country, city, schools, school, clus
         {country && <h3 className="globe-list-heading">{cluster ? 'Nearby campuses' : title}</h3>}
         {cluster && <button type="button" className="text-button" onClick={clearCluster}>Show all schools and universities</button>}
         {entries?.length > 0 ? (
-          <PlaceList key={cluster?.join(',') ?? city?.id ?? country?.code ?? 'world'} title={title} places={entries} Icon={city ? GraduationCap : country ? MapPin : Globe2} choose={choose} />
+          <PlaceList key={cluster?.join(',') ?? city?.id ?? country?.code ?? 'world'} title={title} places={entries} Icon={city ? GraduationCap : country ? MapPin : Globe2} flags={!country && !city} choose={choose} />
         ) : placeData.data?.error && country ? (
           <p className="globe-inline-state" role="alert">Couldn’t load cities. <button className="text-button" type="button" onClick={placeData.retry}>Try again</button></p>
         ) : !cities && country ? (
