@@ -8,7 +8,7 @@ import { GlobeProfile } from './globe-profile';
 import './members.css';
 import { StudentBadge } from './trust';
 import { MemberBadges, ProfileBadges } from './badges';
-import { ReputationStats } from './reputation';
+import { ReputationStats } from './reputation.jsx';
 
 export const membersApi = createMembersApi(supabase);
 const tabs = [['discover', 'Discover'], ['recommended', 'For you'], ['friends', 'Friends'], ['requests', 'Requests']];
