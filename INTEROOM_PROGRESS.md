@@ -425,3 +425,9 @@ Hosted migration history was compared read-only. All 34 baseline migrations are 
 The branch preserves the 100-school candidate CSV and review workflow. Production remains on 2.1. Before merging, verify the exact Vercel preview with an isolated Supabase target and controlled accounts, including Google and email sign-in, private image retrieval and scheduled cleanup. Apply the three reviewed migrations to production only after staging passes.
 
 Draft PR #22 contains the coordinated release. Vercel marked the preview Ready for `3353b5f`. The protected Settings route and theme script returned HTTP 200. The preview image endpoint returned HTTP 503 because preview-scoped Supabase configuration is absent. Supabase reported that staging branch creation was declined. Its hosted migration history still ends at 2.1 and contains 34 migrations. The current production image endpoint returned HTTP 401 without an Interoom session. The draft remains open pending an isolated hosted backend and controlled-account verification. [Pull request](https://github.com/aegean-code/interoom/pull/22) · [Preview build](https://vercel.com/interoom/interoom/H5yhNZrjhXoqaWwQdGuo7jwaNG8W)
+
+## Editorial motion and student experience — December 12, 2026
+
+Based on PR #24 at `6e8fe74`. The starting build and all 175 existing tests passed. Hosted migration history now includes reply images, notification preferences, privacy settings, reputation and mini-profiles. The earlier 2.2 staging notes above are historical.
+
+- Motion foundation and homepage. Shared CSS timing, preference and visibility handling, keyboard and pointer Globe entry, responsive masthead, and locally served Alegreya and Atkinson Hyperlegible Next variable fonts with their OFL licenses. Initial Chromium checks used intercepted local responses at 1366 and 390 pixels.

@@ -33,9 +33,16 @@ import { AdminPanel, StudentBadge, StudentVerification } from './trust';
 import { RegistrationFields, registrationFields, validateRegistration } from './registration';
 import { HelpLinks, HelpPage, isHelpView } from './safety';
 import { SettingsPage } from './settings';
+import { useMotionVisible } from './motion';
+import './fonts.css';
 import './style.css';
+import './motion.css';
 
-const GlobePage = lazy(() => import('./student-globe'));
+const loadGlobe = () => import('./student-globe');
+const GlobePage = lazy(loadGlobe);
+function prepareGlobe() {
+  if (!navigator.connection?.saveData) loadGlobe().catch(() => {});
+}
 const timestamp = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 const kinds = { posts: 'post', replies: 'reply', messages: 'message' };
 const feedFilters = [['recent', 'All rooms'], ['joined', 'Joined rooms'], ['saved', 'Saved']];
@@ -43,8 +50,10 @@ const feedOrders = [['latest', 'Latest'], ['trending', 'Trending'], ['popular', 
 
 function OrbitalGlobe({ onExplore }) {
   const [paused, setPaused] = useState(false);
-  return <div className={`globe-art ${paused ? 'globe-paused' : ''}`}>
-    <button type="button" className="globe-visual-link" onClick={onExplore} aria-label="Explore the Student Globe" title="Explore the Student Globe">
+  const art = useRef(null);
+  const visible = useMotionVisible(art);
+  return <div ref={art} className={`globe-art ${paused || !visible ? 'globe-paused' : ''}`}>
+    <button type="button" className="globe-visual-link" onPointerEnter={prepareGlobe} onFocus={prepareGlobe} onClick={onExplore} aria-label="Explore the Student Globe" title="Explore the Student Globe">
       <div className="globe-illustration" aria-hidden="true">
       <svg className="globe-orbit" viewBox="0 0 220 220">
         <defs><path id="globe-type-path" d="M 110,110 m -98,0 a 98,98 0 1,1 196,0 a 98,98 0 1,1 -196,0" /></defs>
@@ -57,7 +66,7 @@ function OrbitalGlobe({ onExplore }) {
       <svg className="globe-star" viewBox="0 0 32 32"><path d="M16 2v28M2 16h28M6 6l20 20M6 26L26 6" fill="none" stroke="currentColor" strokeWidth="2" /></svg>
       </div>
     </button>
-    <button className="globe-toggle" aria-label={paused ? 'Play globe animation' : 'Pause globe animation'} onClick={() => setPaused(value => !value)}>
+    <button className="globe-toggle" aria-pressed={paused} aria-label={paused ? 'Play globe animation' : 'Pause globe animation'} onClick={() => setPaused(value => !value)}>
       {paused ? <Play size={11} /> : <Pause size={11} />} {paused ? 'Play motion' : 'Pause motion'}
     </button>
   </div>;
@@ -996,7 +1005,7 @@ function App() {
       {mobile && <div className="mobile-backdrop" aria-hidden="true" onClick={() => setMobile(false)} />}
       <aside id="community-navigation" className={`sidebar ${mobile ? 'sidebar-open' : ''}`} aria-label="Community navigation">
         {mobile && <button type="button" className="icon-button mobile-close" ref={closeMenu} aria-label="Close navigation" onClick={() => setMobile(false)}><X size={21} /></button>}
-        <button className="brand" onClick={() => navigate(null)}><span className="brand-icon"><MessageCircle size={21} /></span>interoom</button>
+        <button className="brand" onClick={() => navigate(null)}><span className="brand-icon"><Globe2 size={25} /></span>interoom</button>
         <p className="sidebar-caption">A community for international students.</p>
         <nav>
           <button className={!room && !specialView ? 'current' : ''} aria-current={!room && !specialView ? 'page' : undefined} onClick={() => navigate(null)}><Compass size={18} /> All conversations</button>
@@ -1023,6 +1032,7 @@ function App() {
         <header className="topbar">
           <button className="icon-button mobile-menu" ref={mobileMenu} aria-label="Open navigation" aria-expanded={mobile} aria-controls="community-navigation" onClick={() => setMobile(!mobile)}><Menu size={23} /></button>
           <span className="topbar-label">The student community</span>
+          <button className="mobile-brand" onClick={() => navigate(null)}>interoom</button>
           {admin && <span className="admin-label">Admin</span>}
           <div className="topbar-actions">
             {member && <button className="icon-button" aria-label={`Messages${inbox.unread_count ? `, ${inbox.unread_count} unread` : ''}`} onClick={() => navigate(null, 'messages')}><MessageCircle size={20} /><UnreadBadge count={inbox.unread_count} /></button>}
@@ -1086,7 +1096,7 @@ function App() {
             ) : view === 'verification' ? <StudentVerification key={`${userId}:${profile?.school}`} userId={userId} eligible={canMessage} signIn={requireProfile} editProfile={requireProfile} /> : view === 'messages' ? <MessagesPage key={userId || 'guest'} userId={userId} eligible={canMessage} inbox={inbox} conversationId={conversationId} openConversation={id => navigate(null, 'messages', id)} signIn={requireProfile} openPrivacy={() => openSettings('privacy')} openMember={id => canMessage && setMemberPreview(id)} /> : view === 'ambassadors' ? <AmbassadorDirectory member={member} signIn={requireProfile} /> : <AdminPanel userId={userId} member={member} admin={admin} roleError={roleError} refreshRole={() => setRoleRetry(v => v + 1)} signIn={requireProfile} onChanged={() => setProfileRetry(v => v + 1)} openCampus={openCampus} />}
           </> : <>
           {!room ? <section className="welcome">
-            <div className="welcome-copy"><span className="welcome-eyebrow">Different schools. A shared room.</span><h1>Welcome to<br /><em>Interoom.</em></h1><p>A place to talk about school, moving abroad, and the things your friends back home might not get.</p><div className="welcome-note"><span>New here? Start with a hello.</span><button className="text-button" onClick={() => navigate('general', 'chat')}>Go to General <ArrowRight size={14} /></button></div><button className="text-button welcome-globe-link" onClick={() => navigate(null, 'globe')}><Globe2 size={14} /> Explore the Student Globe</button></div>
+            <div className="welcome-copy"><span className="welcome-eyebrow">Different schools. A shared room.</span><h1>Welcome to<br /><em>Interoom.</em></h1><p>A place to talk about school, moving abroad, and the things your friends back home might not get.</p><div className="welcome-note"><button className="text-button" onClick={() => navigate('general', 'chat')}>Say hello in General <ArrowRight size={15} /></button><button className="text-button welcome-globe-link" onPointerEnter={prepareGlobe} onFocus={prepareGlobe} onClick={() => navigate(null, 'globe')}>Explore the Student Globe <ArrowUpRight size={15} /></button></div></div>
             <OrbitalGlobe onExplore={() => navigate(null, 'globe')} />
           </section> : <div className="page-intro">
             <button className="text-button back" onClick={() => navigate(null)}><ArrowLeft size={15} /> All conversations</button>
