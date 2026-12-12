@@ -1,0 +1,28 @@
+.member-mini { display: grid; gap: 16px; font-size: 14px; min-width: 0; }
+.member-mini-identity { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.member-mini-avatar { display: grid; place-items: center; flex: none; width: 64px; height: 64px; border-radius: 50%; font-size: 20px; overflow: hidden; color: var(--success); background: var(--sage); }
+.member-mini-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.member-mini-title { min-width: 0; }
+.member-mini-title h3 { font-family: var(--font-display); font-size: 29px; line-height: 1.1; font-weight: 500; margin: 0 0 3px; overflow-wrap: anywhere; }
+.member-mini-title p { margin: 0 0 5px; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.member-mini-country { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font-size: 12px; }
+.member-mini-bio { margin: 0; white-space: pre-wrap; line-height: 1.65; overflow-wrap: anywhere; }
+.member-mini-interests { margin: 0; font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
+.member-mini-interests strong { margin-right: 6px; }
+.member-mini .reputation-stats { margin: 0; }
+.member-mini-posts { border-top: 1px solid var(--line); padding-top: 15px; }
+.member-mini-posts h4 { font-size: 14px; margin: 0 0 9px; font-weight: 700; }
+.member-mini-posts p { margin: 0; color: var(--muted); font-size: 13px; }
+.member-mini-posts ul { padding: 0; list-style: none; margin: 0; }
+.member-mini-posts li + li { border-top: 1px solid var(--line); }
+.member-mini-posts a { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; color: var(--ink); text-decoration: none; }
+.member-mini-posts a:hover strong { text-decoration: underline; text-underline-offset: 3px; }
+.member-mini-posts a span { min-width: 0; }
+.member-mini-posts a strong { display: block; font-weight: 600; font-size: 13px; overflow-wrap: anywhere; line-height: 1.4; }
+.member-mini-posts a small { display: block; font-size: 11px; color: var(--muted); margin-top: 3px; }
+.author-avatar-button, .author-name-button { display: inline-flex; align-items: center; justify-content: center; background: none; border: 0; color: inherit; padding: 0; text-align: left; }
+.author-avatar-button { border-radius: 50%; flex-shrink: 0; }
+.author-name-button { display: block; max-width: 100%; border-radius: 2px; }
+.author-name-button strong { text-decoration-thickness: 1px; }
+.author-avatar-button:hover, .author-name-button:hover { color: var(--accent); }
+.member-mini-open { font-size: 12px; align-self: start; margin: 0 0 10px; }
