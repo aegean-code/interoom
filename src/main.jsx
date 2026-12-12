@@ -59,15 +59,15 @@ function OrbitalGlobe({ onExplore }) {
     <div className="globe-target">
       <button type="button" className="globe-visual-link" onPointerEnter={prepareGlobe} onFocus={prepareGlobe} onClick={onExplore} aria-label="Explore the Student Globe" title="Explore the Student Globe" />
       <div className="globe-illustration" aria-hidden="true">
-      <svg className="globe-orbit" viewBox="0 0 220 220">
-        <defs><path id="globe-type-path" d="M 110,110 m -98,0 a 98,98 0 1,1 196,0 a 98,98 0 1,1 -196,0" /></defs>
-        <text><textPath href="#globe-type-path" textLength="615">INTEROOM · AROUND THE WORLD · INTEROOM · AROUND THE WORLD · </textPath></text>
-      </svg>
-      <div className="globe-tilt"><div className="globe-sphere">
-        <div className="globe-meridians">{[0, 45, 90, 135].map(angle => <span key={angle} style={{ transform: `rotateY(${angle}deg)` }} />)}</div>
-        <span className="globe-equator" /><span className="globe-latitude globe-north" /><span className="globe-latitude globe-south" />
-      </div></div>
-      <svg className="globe-star" viewBox="0 0 32 32"><path d="M16 2v28M2 16h28M6 6l20 20M6 26L26 6" fill="none" stroke="currentColor" strokeWidth="2" /></svg>
+        <svg className="globe-orbit" viewBox="0 0 220 220">
+          <defs><path id="globe-type-path" d="M 110,110 m -98,0 a 98,98 0 1,1 196,0 a 98,98 0 1,1 -196,0" /></defs>
+          <text><textPath href="#globe-type-path" textLength="615">INTEROOM · AROUND THE WORLD · INTEROOM · AROUND THE WORLD · </textPath></text>
+        </svg>
+        <div className="globe-tilt"><div className="globe-sphere">
+          <div className="globe-meridians">{[0, 45, 90, 135].map(angle => <span key={angle} style={{ transform: `rotateY(${angle}deg)` }} />)}</div>
+          <span className="globe-equator" /><span className="globe-latitude globe-north" /><span className="globe-latitude globe-south" />
+        </div></div>
+        <svg className="globe-star" viewBox="0 0 32 32"><path d="M16 2v28M2 16h28M6 6l20 20M6 26L26 6" fill="none" stroke="currentColor" strokeWidth="2" /></svg>
       </div>
     </div>
     <button className="globe-toggle" aria-label={paused ? 'Play motion on globe' : 'Pause motion on globe'} onClick={() => setPaused(value => !value)}>
@@ -568,7 +568,7 @@ function Post({ post, refresh, update, onRoom, campus, studyGroup, initiallyExpa
       <PostImages images={post.post_images} />
       {post.poll && <PostPoll postId={post.id} poll={post.poll} onUpdate={updatePoll} />}
       <div className="post-actions">
-        <button className={post.liked && likedHere ? 'like-confirmed' : ''} onAnimationEnd={() => setLikedHere(false)} aria-pressed={post.liked} aria-label={`${post.liked ? 'Remove like' : post.author_id === actions.userId ? 'Likes on your post' : 'Like post'} · ${post.reactionCount || 0} likes`}
+        <button className={post.liked && likedHere ? 'like-confirmed' : ''} onAnimationEnd={() => setLikedHere(false)} aria-pressed={post.liked} aria-label={`${post.liked ? 'Remove like' : post.author_id === actions.userId ? 'Likes on your post' : 'Like post'} · ${post.reactionCount || 0} ${post.reactionCount === 1 ? 'like' : 'likes'}`}
           disabled={pending || (!post.liked && post.author_id === actions.userId)} onClick={() => {
           if (!actions.profile) return actions.requireProfile();
           run(async () => {
@@ -666,7 +666,7 @@ function Feed({ roomId, member, onRoom, postId, markRoomRead, memberships, canSa
     : roomId ? 'No discussions here yet. Start one with New post.' : 'No discussions yet. Ask the community a question with New post.';
 
   return (
-    <div className="feed">
+    <div className="feed" aria-busy={!resource.items && !resource.error}>
       {!postId && <div className="feed-tools">
       {canSave && !roomId && <nav className="view-switch personal-feed-switch" aria-label="Post filters">
         {feedFilters.map(([value, label]) => <button key={value} aria-pressed={filter === value} onClick={() => { setFilter(value); resetPage(); }}>{label}</button>)}
@@ -812,6 +812,9 @@ function App() {
   useEffect(() => { setPreview(null); }, [userId, route]);
   const registration = registrationState?.userId === userId ? registrationState?.status : null;
   const member = Boolean(userId && registration?.complete);
+  // Keep the public masthead in place while an existing session resolves.
+  // The feed still requires a completed registration and its own RLS checks.
+  const checkingHome = !roomId && view === 'posts' && userId && !registration && !profileError;
   const needsOnboarding = registration?.required && !registration.complete;
   const room = roomById[roomId];
   const helpView = isHelpView(view);
@@ -1090,11 +1093,11 @@ function App() {
           {notice && view === 'members' && <p className="demo-note" role="status">{notice}</p>}
           {view === 'settings' ? <Suspense fallback={<p className="state" role="status">Opening settings…</p>}>
             <SettingsPage section={settingsSection} select={openSettings} close={closeSettings}
-            user={sessionUser} eligible={canMessage} signIn={requireProfile} editProfile={requireProfile} signOut={signOut}
-            editDetails={canMessage ? () => navigate(null, 'members', null, null, null, { editDetails: true }) : undefined}
-            campus={registration?.institution} onCampusChange={updateCampusSharing} inbox={inbox} />
+              user={sessionUser} eligible={canMessage} signIn={requireProfile} editProfile={requireProfile} signOut={signOut}
+              editDetails={canMessage ? () => navigate(null, 'members', null, null, null, { editDetails: true }) : undefined}
+              campus={registration?.institution} onCampusChange={updateCampusSharing} inbox={inbox} />
           </Suspense>
-          : helpView ? <HelpPage view={view} /> : userId && !member ? <section className="signin-state">
+          : helpView ? <HelpPage view={view} /> : userId && !member && !checkingHome ? <section className="signin-state">
             {profileError ? <><h2>Couldn’t load your profile</h2><button className="text-button" onClick={requireProfile}>Try again</button></>
               : needsOnboarding ? <><h2>Finish registration</h2><p>Choose your school or university and country to join the community.</p><button className="primary" onClick={requireProfile}>Finish registration</button></>
               : <p role="status">Loading your profile…</p>}
@@ -1133,12 +1136,12 @@ function App() {
             ) : <section className="signin-state"><h1>Getting started</h1><button className="primary" onClick={requireProfile}>Sign in or complete profile</button></section>
             : view === 'members' ? (
               <Suspense fallback={<p className="state" role="status">Opening member directory…</p>}>
-              <MembersPage key={userId || 'guest'} userId={userId} eligible={canMessage} signIn={requireProfile}
-                countryCode={countryCode} startEditing={editProfile} editDetails={editDetails}
-                onReport={setModal} onInvite={() => setModal('invite')} openPrivacy={() => openSettings('privacy')} startRecommended={showRecommendations} clearRecommendations={() => clearRouteParams(['show'])}
-                campus={registration?.institution} profileLocationKey={JSON.stringify([profile?.country, profile?.school, registration?.institution])}
-                clearCountry={() => clearRouteParams(['country', 'city', 'school'])} clearProfileEdit={() => clearRouteParams(['edit'])}
-                openConversation={id => navigate(null, 'messages', id)} openMember={openMember} />
+                <MembersPage key={userId || 'guest'} userId={userId} eligible={canMessage} signIn={requireProfile}
+                  countryCode={countryCode} startEditing={editProfile} editDetails={editDetails}
+                  onReport={setModal} onInvite={() => setModal('invite')} openPrivacy={() => openSettings('privacy')} startRecommended={showRecommendations} clearRecommendations={() => clearRouteParams(['show'])}
+                  campus={registration?.institution} profileLocationKey={JSON.stringify([profile?.country, profile?.school, registration?.institution])}
+                  clearCountry={() => clearRouteParams(['country', 'city', 'school'])} clearProfileEdit={() => clearRouteParams(['edit'])}
+                  openConversation={id => navigate(null, 'messages', id)} openMember={openMember} />
               </Suspense>
             ) : view === 'verification' ? <StudentVerification key={`${userId}:${profile?.school}`} userId={userId} eligible={canMessage} signIn={requireProfile} editProfile={requireProfile} /> : view === 'messages' ? <MessagesPage key={userId || 'guest'} userId={userId} eligible={canMessage} inbox={inbox} conversationId={conversationId} openConversation={id => navigate(null, 'messages', id)} signIn={requireProfile} openPrivacy={() => openSettings('privacy')} openMember={openMember} /> : view === 'ambassadors' ? <AmbassadorDirectory member={member} signIn={requireProfile} /> : <AdminPanel userId={userId} member={member} admin={admin} roleError={roleError} refreshRole={() => setRoleRetry(v => v + 1)} signIn={requireProfile} onChanged={() => setProfileRetry(v => v + 1)} openCampus={openCampus} />}
           </> : <>
@@ -1166,7 +1169,7 @@ function App() {
                 ) : <h2>Conversations</h2>}
                 {view === 'posts' && <button className="primary" onClick={() => profile ? setModal('compose') : requireProfile()}><Plus size={17} /> New post</button>}
               </div>
-              {view === 'chat' ? (
+              {checkingHome ? <p className="state loading-discussions" role="status">Loading your profile…</p> : view === 'chat' ? (
                 <Chat key={roomId} roomId={roomId} member={member} markRoomRead={notifications.readRoom} {...actions} />
               ) : (
                 <Feed key={`${userId}:${roomId}:${revision}:${postId}:${sort}`} initialSort={sort ?? 'latest'} roomId={roomId} postId={postId} member={member} memberships={memberships} canSave={canMessage} onRoom={navigate} markRoomRead={notifications.readRoom} {...actions} />

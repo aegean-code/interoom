@@ -660,3 +660,6 @@ dialog::backdrop { background: var(--overlay); }
   :is(.study-groups, .campus-page) > .member-search-form { min-width: 0; }
   .member-card .account, .campus-page .account, .study-groups .account { max-width: 100%; }
 }
+
+/* Reserve the first discussion while profile and feed requests resolve. */
+.welcome + .below :is(.loading-discussions, .feed[aria-busy="true"]) { min-height: min(420px, 52svh); }

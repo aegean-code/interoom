@@ -7,3 +7,25 @@ This harness runs the real messaging components, RPC adapter, and SQL migrations
 The in-page subscription bus substitutes for Supabase Realtime. It verifies component behavior, **not** hosted WebSocket delivery or Supabase authentication. The release gate still requires two controlled registered accounts on a preview using the real Supabase project.
 
 These HTML files are development-only entries; Vite's production build uses root `index.html` and does not ship this fixture or local database engine.
+
+## Full application and motion checks
+
+Use an isolated Vite build. The CommonJS scripts use Playwright from your test environment. They do not add a runtime dependency. If needed, install Playwright in a separate tools folder and expose that folder’s node_modules via NODE_PATH. Set CHROMIUM to the executable path to use a system Chromium.
+
+```sh
+VITE_SUPABASE_URL=https://fixture.invalid VITE_SUPABASE_PUBLISHABLE_KEY=isolated npm run build
+npm run preview -- --host 127.0.0.1 --port 4173 --strictPort
+```
+
+In a second terminal run the following commands.
+
+```sh
+TEST_BUILD=1 node tests/browser/motion.cjs
+TEST_BUILD=1 node tests/browser/profile.cjs
+TEST_BUILD=1 node tests/browser/social.cjs
+TEST_BUILD=1 node tests/browser/routes.cjs
+```
+
+For a development run use the same two Vite variables with `npm run dev -- --host 127.0.0.1 --port 5173 --strictPort` and omit TEST_BUILD. Always run the motion checks against the optimized build before release, since the CSS optimizer can change time units.
+
+The local fixture intercepts Supabase HTTP requests and the fixture WebSocket, blocks other origins and mocks the attachment endpoint. The guest check opens recovery without sending email. Database authorization is tested separately with `npm test`.

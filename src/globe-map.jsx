@@ -16,8 +16,25 @@ const noPlaces = [];
 const campusZoomLimit = 600;
 const sphere = { type: 'Sphere' };
 const graticule = geoGraticule().step([30, 30])();
-const land = feature(topology, topology.objects.land);
+const land = feature(topology, topology.objects.land.geometries[0]);
 const borders = mesh(topology, topology.objects.countries, (a, b) => a !== b);
+// Use the same Natural Earth outlines throughout a flight. During the
+// wide-angle portion, skip vertices closer than about one screen pixel.
+function simplifyLine(points) {
+  const line = [points[0]];
+  for (let i = 1; i < points.length - 1; i++) {
+    const [x, y] = points[i];
+    const [u, v] = line[line.length - 1];
+    if ((x - u) ** 2 + (y - v) ** 2 >= 1) line.push(points[i]);
+  }
+  line.push(points[points.length - 1]);
+  return line.length >= 4 ? line : points;
+}
+const flightLand = {
+  ...land, geometry: { ...land.geometry,
+    coordinates: land.geometry.coordinates.map(polygon => polygon.map(simplifyLine)) },
+};
+const flightBorders = { ...borders, coordinates: borders.coordinates.map(simplifyLine) };
 const countryCodes = new Map(isoCodes.map(([code, , numeric]) => [numeric, code]));
 const countryShapes = new Map(feature(topology, topology.objects.countries).features.flatMap(shape => {
   const code = countryCode(shape);
@@ -36,20 +53,37 @@ function longitudeIntervals(west, east) {
   return [[west, east]];
 }
 
+function indexPolygons(shapes) {
+  return shapes.flatMap(shape => {
+    const code = countryCode(shape);
+    const { geometry } = shape;
+    const polygons = geometry.type === 'Polygon' ? [geometry]
+      : geometry.coordinates.map(coordinates => ({ type: 'Polygon', coordinates }));
+    return polygons.map(polygon => {
+      const [[west, south], [east, north]] = geoBounds(polygon);
+      return { code, polygon, south, north, longitudes: longitudeIntervals(west, east) };
+    });
+  });
+}
+const regionalOutlines = indexPolygons([...countryShapes.values()]);
+
 async function loadRegionalDetail() {
   if (!regionalDetailRequest) {
     regionalDetailRequest = fetch(regionalTopologyUrl).then(async response => {
       if (!response.ok) throw new Error('Regional coastline data is unavailable');
       const detail = await response.json();
-      return feature(detail, detail.objects.countries).features.flatMap(shape => {
-        const code = countryCode(shape);
-        const { geometry } = shape;
-        const polygons = geometry.type === 'Polygon' ? [geometry] : geometry.coordinates.map(coordinates => ({ type: 'Polygon', coordinates }));
-        return polygons.map(polygon => {
-          const [[west, south], [east, north]] = geoBounds(polygon);
-          return { code, polygon, south, north, longitudes: longitudeIntervals(west, east) };
-        });
-      });
+      const shapes = detail.objects.countries.geometries;
+      const polygons = [];
+      let start = performance.now();
+      for (const shape of shapes) {
+        polygons.push(...indexPolygons([feature(detail, shape)]));
+        if (performance.now() - start > 8) {
+          // Yield between countries so gestures and text entry stay responsive.
+          await new Promise(resolve => setTimeout(resolve, 0));
+          start = performance.now();
+        }
+      }
+      return polygons;
     }).catch(error => {
       regionalDetailRequest = undefined;
       throw error;
@@ -164,7 +198,7 @@ function visibleGraticule([longitude, latitude], zoom) {
   ]).step([step, step]).precision(step)();
 }
 
-function drawGlobe(canvas, { size, center, zoom, projection, pins, selectedCode, selectedPin, regional, regionalDetail }) {
+function drawGlobe(canvas, { size, center, zoom, projection, pins, selectedCode, selectedPin, regional, regionalDetail, interacting }) {
   const radius = projection.scale();
   const pixelSize = Math.round(size * Math.min(window.devicePixelRatio || 1, 2));
   if (canvas.width !== pixelSize || canvas.height !== pixelSize) {
@@ -211,18 +245,18 @@ function drawGlobe(canvas, { size, center, zoom, projection, pins, selectedCode,
   ocean.addColorStop(1, colors.seaEnd);
   draw(sphere, ocean);
   let selectedShape = countryShapes.get(selectedCode);
-  if (regional && regionalDetail && zoom >= 2.5) {
+  if (zoom >= 2.5) {
     const nearbyLand = [];
     const selectedLand = [];
-    for (const item of visibleRegionalPolygons(regionalDetail, center, size, radius)) {
+    for (const item of visibleRegionalPolygons(regionalDetail || regionalOutlines, center, size, radius)) {
       const group = item.code === selectedCode ? selectedLand : nearbyLand;
       group.push(item.polygon);
     }
     draw({ type: 'GeometryCollection', geometries: nearbyLand }, colors.land, colors.border, .65);
     selectedShape = { type: 'GeometryCollection', geometries: selectedLand };
   } else {
-    draw(land, colors.land);
-    draw(borders, null, colors.border, .8);
+    draw(interacting ? flightLand : land, colors.land);
+    draw(interacting ? flightBorders : borders, null, colors.border, .8);
   }
   if (selectedShape) draw(selectedShape, colors.selected, colors.selectedEdge, 1);
   draw(visibleGraticule(center, zoom), null, colors.grid, .55);
@@ -330,37 +364,42 @@ export function GlobeMap({
     setHover(null);
   }, [selectedCode, selectedCityId, selectedSchool?.id]);
 
+  const interacting = moving || dragging || adjustingCamera;
   useEffect(() => {
-    if (!regional || regionalDetail) return;
+    if (!regional || regionalDetail || interacting) return;
     let active = true;
-    loadRegionalDetail().then(detail => {
-      if (active) setRegionalDetail(detail);
-    }, () => {});
-    return () => { active = false; };
-  }, [regional, regionalDetail]);
+    // Let the selection commit before starting the more expensive topology
+    // decode. A new flight or gesture cancels this idle window.
+    const timer = setTimeout(() => {
+      loadRegionalDetail().then(detail => {
+        if (active) setRegionalDetail(detail);
+      }, () => {});
+    }, 120);
+    return () => { active = false; clearTimeout(timer); };
+  }, [regional, regionalDetail, interacting]);
 
   useEffect(() => () => clearTimeout(detailTimer.current), []);
 
   // Use the lighter outlines during continuous input and redraw detail at rest.
-  const detailForFrame = moving || dragging || adjustingCamera ? null : regionalDetail;
+  const detailForFrame = interacting ? null : regionalDetail;
   // Animation ticks already run in requestAnimationFrame. Another frame here
   // would cancel intermediate paints when React commits the next camera view.
   useLayoutEffect(() => {
     if (!size) return;
     const redraw = () => drawGlobe(canvas.current, {
-      size, center, zoom, projection, pins, selectedCode, selectedPin, regional, regionalDetail: detailForFrame,
+      size, center, zoom, projection, pins, selectedCode, selectedPin, regional, regionalDetail: detailForFrame, interacting,
     });
     redraw();
     window.addEventListener('interoom-theme-change', redraw);
     return () => window.removeEventListener('interoom-theme-change', redraw);
-  }, [center, detailForFrame, pins, projection, regional, selectedCode, selectedPin, size, zoom]);
+  }, [center, detailForFrame, interacting, pins, projection, regional, selectedCode, selectedPin, size, zoom]);
 
   const deferDetail = useCallback(() => {
     if (!regional || !regionalDetail) return;
     setAdjustingCamera(true);
     clearTimeout(detailTimer.current);
     detailTimer.current = setTimeout(() => setAdjustingCamera(false), 125);
-  }, [regional, regionalDetail]);
+  }, [regional, regionalDetail, interacting]);
 
   const zoomLimit = city ? campusZoomLimit : regional ? regionalZoomLimit : worldZoomLimit;
   useEffect(() => {
