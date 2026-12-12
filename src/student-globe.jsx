@@ -4,6 +4,7 @@ import { GlobeMap } from './globe-map';
 import { membersApi } from './members';
 import { campusApi } from './campus-api';
 import { InstitutionFinder } from './institution-directory';
+import { countryFlagUrl } from './country-flags';
 import './student-globe.css';
 
 const noPlaces = [];
@@ -67,9 +68,9 @@ function PanelState({ Icon, title, role, children }) {
 function CountryFlag({ code }) {
   const [failed, setFailed] = useState(false);
   // Flag images render consistently on Windows, where regional emoji can be letters.
-  const country = /^[a-z]{2}$/i.test(code || '') ? code.toLowerCase() : null;
-  if (!country || failed) return <Globe2 size={17} aria-hidden="true" />;
-  return <img src={`https://flagcdn.com/w40/${country}.png`} alt="" width="28" height="21"
+  const url = countryFlagUrl(code);
+  if (!url || failed) return <Globe2 size={17} aria-hidden="true" />;
+  return <img src={url} alt="" width="28" height="21"
     loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setFailed(true)} />;
 }
 
