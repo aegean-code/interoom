@@ -30,6 +30,9 @@ async function checkAtlas(browser, width, mode) {
         state,
       );
     await waitForOrbit('running');
+    const target = await p.locator('.globe-visual-link').boundingBox();
+    const toggle = await p.locator('.globe-toggle').boundingBox();
+    assert.ok(Math.abs(toggle.y - (target.y + target.height)) < 18, 'motion control stays near the globe');
     await p.locator('.globe-toggle').click();
     await waitForOrbit('paused');
     await p.locator('.globe-toggle').click();

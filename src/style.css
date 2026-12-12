@@ -524,7 +524,7 @@ dialog::backdrop { background: var(--overlay); }
 .globe-visual-link:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
 .globe-target .globe-illustration { pointer-events: none; }
 @media (max-width: 650px) {
-  .globe-visual-link { width: 100px; height: 100px; overflow: visible; }
+  .globe-target, .globe-visual-link { width: 100px; height: 100px; }
 }
 
 /* Masthead and reading order */
