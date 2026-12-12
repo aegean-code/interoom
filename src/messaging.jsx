@@ -137,7 +137,7 @@ function MessageActions({ message, own, api, onChanged }) {
   </div>;
 }
 
-function Conversation({ conversationId, person: inboxPerson, userId, api, inbox, back }) {
+function Conversation({ conversationId, person: inboxPerson, userId, api, inbox, back, openMember }) {
   const [resolvedPerson, setResolvedPerson] = useState(null);
   const person = inboxPerson || resolvedPerson;
   const [messages, setMessages] = useState([]);
@@ -214,7 +214,7 @@ function Conversation({ conversationId, person: inboxPerson, userId, api, inbox,
     catch (e) { setError(messagingError(e)); } finally { setBlockPending(false); }
   }
   return <section className="dm-thread" aria-label="Private conversation">
-    <header className="dm-thread-heading"><button className="icon-button dm-back" aria-label="Back to inbox" onClick={back}><ArrowLeft size={20} /></button><MemberAvatar person={person} /><div><h2>{person?.name || 'Conversation'}</h2>{person?.username && <span>@{person.username}</span>}{person?.is_online !== null && person?.is_online !== undefined && <small className={person.is_online ? 'dm-online' : ''}>{person.is_online ? 'Online' : 'Offline'}</small>}</div>{person && <button className="text-button dm-block" onClick={() => setBlockConfirm(!blockConfirm)}>{person.blocked_by_me ? 'Unblock' : 'Block'}</button>}</header>
+    <header className="dm-thread-heading"><button className="icon-button dm-back" aria-label="Back to inbox" onClick={back}><ArrowLeft size={20} /></button><MemberAvatar person={person} /><div><h2>{person?.peer_id && openMember ? <button type="button" className="dm-profile-link" onClick={() => openMember(person.peer_id)}>{person.name || 'Conversation'}</button> : person?.name || 'Conversation'}</h2>{person?.username && <span>@{person.username}</span>}{person?.is_online !== null && person?.is_online !== undefined && <small className={person.is_online ? 'dm-online' : ''}>{person.is_online ? 'Online' : 'Offline'}</small>}</div>{person && <button className="text-button dm-block" onClick={() => setBlockConfirm(!blockConfirm)}>{person.blocked_by_me ? 'Unblock' : 'Block'}</button>}</header>
     {blockConfirm && <div className="dm-warning"><p>{person.blocked_by_me ? 'Allow messages between you again?' : 'Block this person? Neither of you will be able to send messages. Your history stays available.'}</p><button className="text-button" disabled={blockPending} onClick={toggleBlock}>{person.blocked_by_me ? 'Confirm unblock' : 'Confirm block'}</button><button className="text-button" onClick={() => setBlockConfirm(false)}>Cancel</button></div>}
     <div className="dm-log" ref={log} role="log" aria-label="Private messages" tabIndex={0} onScroll={() => { const el = log.current; setNearBottom(el.scrollHeight - el.clientHeight - el.scrollTop < 70); }}>
       {hasOlder && <button className="text-button dm-load-older" disabled={olderPending} onClick={older}>{olderPending ? 'Loading…' : 'Load earlier messages'}</button>}
@@ -233,7 +233,7 @@ function Conversation({ conversationId, person: inboxPerson, userId, api, inbox,
   </section>;
 }
 
-export function MessagesPage({ userId, eligible, inbox, conversationId, openConversation, signIn, openPrivacy, api = messagingApi }) {
+export function MessagesPage({ userId, eligible, inbox, conversationId, openConversation, signIn, openPrivacy, openMember, api = messagingApi }) {
   const [searchOpen, setSearchOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const selected = inbox.items.find(item => item.id === conversationId);
@@ -251,7 +251,7 @@ export function MessagesPage({ userId, eligible, inbox, conversationId, openConv
         <div className="dm-conversation-list">{inbox.items.map(item => <button key={item.id} className={`dm-conversation ${item.id === conversationId ? 'dm-selected' : ''}`} aria-pressed={item.id === conversationId} onClick={() => openConversation(item.id)}><MemberAvatar person={item} /><span className="dm-preview"><strong>{item.name}</strong><small>{item.blocked_by_me ? 'Blocked' : item.last_message?.deleted_at ? 'Message deleted' : item.last_message?.body || 'No messages yet'}</small><time dateTime={item.last_activity_at}>{formatDate(item.last_activity_at)}</time></span><UnreadBadge count={item.unread_count} /></button>)}</div>
         {inbox.items.length < inbox.total && <button className="text-button dm-load-older" onClick={inbox.loadMore}>More conversations</button>}
       </aside>
-      {conversationId ? <Conversation key={`${userId}:${conversationId}`} conversationId={conversationId} person={selected} userId={userId} api={api} inbox={inbox} back={() => openConversation(null)} /> : <div className="dm-welcome"><Shield size={36} /><h2>Just the two of you.</h2><p>Choose a conversation or start a new one.</p><small>You can block someone or report a message at any time.</small></div>}
+      {conversationId ? <Conversation key={`${userId}:${conversationId}`} conversationId={conversationId} person={selected} userId={userId} api={api} inbox={inbox} back={() => openConversation(null)} openMember={openMember} /> : <div className="dm-welcome"><Shield size={36} /><h2>Just the two of you.</h2><p>Choose a conversation or start a new one.</p><small>You can block someone or report a message at any time.</small></div>}
     </div>
   </section>;
 }
