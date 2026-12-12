@@ -1,0 +1,95 @@
+:root {
+  --motion-press: 115ms;
+  --motion-hover: 170ms;
+  --motion-menu: 185ms;
+  --motion-dialog: 210ms;
+  --motion-page: 270ms;
+  --motion-globe: 760ms;
+  --motion-tier: 600ms;
+  --ease-out: cubic-bezier(.2, .8, .2, 1);
+}
+
+/* Keep text legible and controls live even on the first frame. */
+@keyframes arrive {
+  from { opacity: .55; translate: 0 7px; }
+  to { opacity: 1; translate: 0 0; }
+}
+@keyframes ink-in { from { opacity: .45; } }
+:where(button, a, input, select, textarea, summary, .attachment-picker-button, .post-search-input, .globe-search) {
+  transition-property: color, background-color, border-color, opacity, translate;
+  transition-duration: var(--motion-hover);
+  transition-timing-function: var(--ease-out);
+}
+:is(.primary, .account, .icon-button, .post-actions > button, .view-switch button):enabled:active {
+  translate: 0 1px;
+  transition-duration: var(--motion-press);
+}
+:is(.sidebar nav button, .text-button, .globe-places button) > svg {
+  transition: translate var(--motion-hover) var(--ease-out);
+}
+@media (hover: hover) {
+  :is(.sidebar nav button, .text-button, .globe-places button):enabled:hover > svg:last-child { translate: 2px 0; }
+  .sidebar nav button:enabled:hover > svg:first-child { translate: 2px 0; }
+  .view-switch button:enabled:hover { background: var(--sage); color: var(--ink); }
+  :is(input, textarea, select):enabled:hover { border-color: var(--ink-soft); }
+}
+.globe-illustration { transition: scale var(--motion-page) var(--ease-out); }
+.globe-visual-link:is(:hover, :focus-visible) + .globe-illustration { scale: 1.035; }
+.globe-visual-link:active + .globe-illustration { scale: .985; transition-duration: var(--motion-press); }
+.globe-star { transition: rotate var(--motion-page) var(--ease-out); }
+.globe-visual-link:is(:hover, :focus-visible) + .globe-illustration .globe-star { rotate: 28deg; }
+
+.welcome-copy > *, .globe-art, .welcome + .below > :is(.main-column, .room-guide),
+.content > :is(section:not(.welcome), .page-intro), .settings-panel, .institution-directory {
+  animation: arrive var(--motion-page) var(--ease-out) backwards;
+}
+.welcome-copy h1 { animation-delay: 35ms; }
+.welcome-copy > p, .globe-art { animation-delay: 70ms; }
+.welcome-note, .welcome + .below .main-column { animation-delay: 105ms; }
+.welcome + .below .room-guide { animation-delay: 140ms; }
+dialog[open] { animation: arrive var(--motion-dialog) var(--ease-out); }
+dialog[open]::backdrop, .mobile-backdrop { animation: ink-in var(--motion-menu) ease-out; }
+.notification-center, .registration-picker ul { animation: arrive var(--motion-menu) var(--ease-out); }
+
+:root[data-page-hidden] *, :root[data-page-hidden] *::before, :root[data-page-hidden] *::after {
+  animation-play-state: paused !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after, dialog::backdrop { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+  .globe-toggle { display: none; }
+}
+:root[data-motion="reduce"] *, :root[data-motion="reduce"] *::before,
+:root[data-motion="reduce"] *::after, :root[data-motion="reduce"] dialog::backdrop {
+  animation: none !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
+}
+:root[data-motion="reduce"] .globe-toggle { display: none; }
+
+@keyframes heart-press {
+  0% { scale: .94; }
+  42% { scale: 1.22; rotate: -6deg; }
+  100% { scale: 1; rotate: 0deg; }
+}
+.like-confirmed > svg { animation: heart-press var(--motion-page) var(--ease-out); }
+.post[data-published], .dm-message[data-sent] .dm-bubble, .action-confirmation:not(:empty) {
+  animation: arrive var(--motion-page) var(--ease-out);
+}
+.post-image-tile img, .post-image-preview img { animation: ink-in var(--motion-dialog) ease-out; }
+.discussion-disclosure {
+  display: grid; grid-template-rows: 0fr; opacity: 0;
+  transition: grid-template-rows var(--motion-dialog) var(--ease-out), opacity var(--motion-hover) ease-out;
+}
+.discussion-disclosure[data-open="true"] { grid-template-rows: 1fr; opacity: 1; }
+.discussion-disclosure > div { min-width: 0; min-height: 0; overflow: clip; overflow-clip-margin: 6px; }
+.discussion-disclosure[inert] > div { overflow-clip-margin: 0; }
+@keyframes tier-award {
+  0% { scale: 1; }
+  36% { scale: 1.18; rotate: -9deg; }
+  72% { scale: 1.04; rotate: 3deg; }
+}
+.reputation-stats[data-feedback] .reputation-score strong {
+  display: inline-block;
+  animation: arrive var(--motion-dialog) var(--ease-out);
+}
+.reputation-stats[data-feedback="tier"] .reputation-tier svg { animation: tier-award var(--motion-tier) var(--ease-out); }

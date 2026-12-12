@@ -15,3 +15,13 @@ export function reputationTotals(summary = {}) {
     reputation: Math.max(0, Number(summary.reputation) || 0),
   };
 }
+
+// Start with the actual score. A lost and restored like must not celebrate
+// the same tier again while this profile is on screen.
+export function reputationChange(previous, best, score) {
+  return {
+    changed: previous != null && score !== previous,
+    promoted: best != null && score > best && reputationTier(score) !== reputationTier(best),
+    best: Math.max(best ?? score, score),
+  };
+}

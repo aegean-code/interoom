@@ -446,3 +446,53 @@ test('profile privacy keeps optional fields saved but removes them before peer s
   await visibility(75, true);
   assert.equal((await rec(74, 'subjects')).items[0].id, id(75));
 });
+
+const preview = (viewer, target) => rpc(viewer, 'select public.member_mini_profile($1) as value', [id(target)]);
+
+test('mini-profiles return viewer-specific actions and fail closed on private or blocked profiles', async () => {
+  await save(91, 'Only mine', 'Hidden hobby', '', false, false);
+  await denies(() => preview(92, 91));
+  const own = await preview(91, 91);
+  assert.equal(own.bio, 'Only mine');
+  assert.equal(own.relationship, 'self');
+  assert.equal(own.can_message || own.allow_requests, false);
+  await save(91, 'Only mine', 'Hidden hobby', '', true, false);
+  await db.query('update public.member_details set show_optional_details=false where user_id=$1', [id(91)]);
+  await asUser(91, 'select public.dm_set_preferences(false,false)');
+  const hidden = await preview(92, 91);
+  assert.equal(hidden.bio, null);
+  assert.equal(hidden.interests, null);
+  assert.equal(hidden.can_message, false);
+  assert.equal(hidden.allow_requests, false);
+  assert.ok(Array.isArray(hidden.badges));
+  assert.equal('school' in hidden || 'email' in hidden, false);
+  await action(91, 92, 'request');
+  assert.equal((await preview(92, 91)).relationship, 'incoming');
+  assert.equal((await preview(91, 92)).relationship, 'outgoing');
+  await action(92, 91, 'accept');
+  assert.equal((await preview(91, 92)).relationship, 'friends');
+  await block(92, 91, true);
+  await denies(() => preview(91, 92));
+  await denies(() => preview(92, 91));
+  await denies(() => preview(99, 91));
+  await denies(() => preview(92, 99));
+});
+
+test('only distinct peer likes on visible public posts contribute to profile reputation', async () => {
+  const [post] = await asUser(93, "insert into public.posts(room_id,body) values('general','Public question') returning id");
+  const like = n => asUser(n, 'insert into public.reactions(post_id) values($1)', [post.id]);
+  const score = async () => (await preview(94, 93)).reputation;
+  assert.deepEqual(await score(), { posts: 1, replies: 0, reputation: 0 });
+  await denies(() => like(93));
+  await like(94);
+  await assert.rejects(() => like(94), e => e.code === '23505');
+  assert.equal((await score()).reputation, 2);
+  await asUser(94, 'delete from public.reactions where post_id=$1', [post.id]);
+  assert.equal((await score()).reputation, 0);
+  await like(94);
+  await like(95);
+  assert.equal((await score()).reputation, 4);
+  await db.query('update public.posts set moderated=true where id=$1', [post.id]);
+  assert.deepEqual(await score(), { posts: 0, replies: 0, reputation: 0 });
+  assert.deepEqual((await preview(94, 93)).recent_posts, []);
+});

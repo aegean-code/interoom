@@ -66,3 +66,16 @@ export function Status({ resource, loading = 'Loading…' }) {
   }
   return resource.items ? null : <p className="state" role="status">{loading}</p>;
 }
+
+// A confirmation is a short-lived result of a local action. Restored feed
+// data and background refreshes never set one.
+export function useConfirmation(duration = 2600) {
+  const [result, setResult] = useState(null);
+  useEffect(() => {
+    if (!result) return;
+    const timer = setTimeout(() => setResult(null), duration);
+    return () => clearTimeout(timer);
+  }, [result, duration]);
+  const confirm = useCallback((message, id) => setResult({ message, id }), []);
+  return [result, confirm];
+}

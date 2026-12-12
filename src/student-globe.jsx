@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowRight, ChevronRight, Globe2, GraduationCap, MapPin, Search } from 'lucide-react';
+import { ArrowRight, ChevronRight, Globe2, GraduationCap, MapPin, Search, X } from 'lucide-react';
 import { GlobeMap } from './globe-map';
-import { membersApi } from './members';
+import { membersApi } from './members-client';
 import { campusApi } from './campus-api';
 import { InstitutionFinder } from './institution-directory';
 import { countryFlagUrl } from './country-flags';
@@ -30,15 +30,17 @@ function useGlobeData(load) {
     if (!load) return;
     let active = true;
     let request = 0;
+    let running = false;
     async function refresh() {
-      if (document.hidden) return;
+      if (document.hidden || running) return;
+      running = true;
       const version = ++request;
       try {
         const items = await load();
         if (active && version === request) setResult({ load, items });
       } catch {
         if (active && version === request) setResult({ load, error: true });
-      }
+      } finally { running = false; }
     }
     refresh();
     window.addEventListener('focus', refresh);
@@ -76,15 +78,20 @@ function CountryFlag({ code }) {
 
 function PlaceList({ title, places, Icon, choose, flags = false }) {
   const [query, setQuery] = useState('');
+  const input = useRef(null);
   const term = searchable(query.trim());
   const filtered = places.filter(place => [place.label, place.region, place.code]
     .some(value => value && searchable(value).includes(term)));
 
   return <>
-    <label className="globe-search">
+    <div className="globe-search">
       <Search size={17} aria-hidden="true" />
-      <input type="search" aria-label={`Search ${title.toLowerCase()}`} placeholder={`Search ${title.toLowerCase()}`} value={query} onChange={event => setQuery(event.target.value)} />
-    </label>
+      <input ref={input} type="search" aria-label={`Search ${title.toLowerCase()}`} placeholder={`Search ${title.toLowerCase()}`} value={query} onChange={event => setQuery(event.target.value)} />
+      {query && <button type="button" className="icon-button" aria-label="Clear location search" onClick={() => {
+        setQuery(''); input.current.focus();
+      }}><X size={16} /></button>}
+    </div>
+    {term && <span className="sr-only" role="status">{filtered.length} matches</span>}
     {filtered.length > 0 ? <ul className="globe-places" aria-label={title}>
       {filtered.map(place => <li key={place.id ?? place.code ?? place.label}>
         <button type="button" onClick={() => choose(place)}>
@@ -118,7 +125,7 @@ function PlacePanel({ countries, placeData, country, city, schools, school, clus
       <button type="button" onClick={() => onSelect(null)}><Globe2 size={15} aria-hidden="true" /> Countries</button>
       {city && <>
         <ChevronRight size={13} aria-hidden="true" />
-        <button type="button" onClick={() => onSelect(country.code)}>{country.label}</button>
+        <button type="button" onClick={() => onSelect(country.code)}><CountryFlag code={country.code} />{country.label}</button>
       </>}
       {school && <>
         <ChevronRight size={13} aria-hidden="true" />
@@ -128,7 +135,7 @@ function PlacePanel({ countries, placeData, country, city, schools, school, clus
     <header className={`globe-country-heading${selected ? ' globe-place-heading' : ''}`}>
       {selected && <span className="globe-heading-icon">{country && !city ? <CountryFlag code={country.code} /> : <PlaceIcon size={21} aria-hidden="true" />}</span>}
       <div>
-        <h2 ref={heading} tabIndex={-1}>{selected?.label || 'Countries'}</h2>
+        <h2 ref={heading} tabIndex={-1} aria-live="polite">{selected?.label || 'Countries'}</h2>
         {selected ? <p>{details.filter(Boolean).join(' · ')}</p>
           : <p>Choose a country to see its cities.</p>}
       </div>
@@ -193,14 +200,21 @@ export default function GlobePage({ eligible, loading, selectedCode, selectedCit
   useEffect(() => {
     if (!focusHeading.current || !heading.current) return;
     heading.current.focus({ preventScroll: true });
+    const panel = heading.current.closest('.globe-country-panel');
+    const rect = panel.getBoundingClientRect();
+    if (rect.top < 0 || rect.top > window.innerHeight - 160) {
+      const atlas = panel.previousElementSibling;
+      if (atlas.offsetHeight + 200 < window.innerHeight) atlas.scrollIntoView({ block: 'start' });
+      else heading.current.scrollIntoView({ block: 'center' });
+    }
     focusHeading.current = false;
-  }, [selectedCode, selectedCityId, selectedSchoolName]);
+  }, [selectedCode, selectedCityId, selectedSchoolName, currentCluster]);
 
   return <section className="student-globe" aria-labelledby="student-globe-title">
     <header className="student-globe-heading">
       <div>
         <h1 id="student-globe-title">Student Globe</h1>
-        <p>Explore the places Interoom students share and find verified campus locations.</p>
+        <p>Explore shared student locations and verified campuses.</p>
       </div>
       {eligible && <button className="account globe-edit-profile" type="button" onClick={editProfile}><MapPin size={16} /> Edit my globe location</button>}
     </header>
@@ -211,20 +225,22 @@ export default function GlobePage({ eligible, loading, selectedCode, selectedCit
     <div className="student-globe-layout">
       <figure className="globe-atlas">
         <div className="globe-atlas-meta">
-          <span>{[country?.label, city?.label].filter(Boolean).join(' / ') || 'World view'}</span>
-          {countryData.data?.items && <span>{countFormat.format(countries.length)} {countries.length === 1 ? 'country' : 'countries'}{total > 0 && <> <i aria-hidden="true">·</i> {studentCount(total)}</>}</span>}
+          <span>{country && <CountryFlag key={country.code} code={country.code} />}{[country?.label, city?.label].filter(Boolean).join(' / ') || 'World view'}</span>
+          {selectedCode && <button type="button" className="text-button" onClick={() => select(null)}><Globe2 size={16} /> World view</button>}
+          {!selectedCode && countryData.data?.items && <span>{countFormat.format(countries.length)} {countries.length === 1 ? 'country' : 'countries'}{total > 0 && <> <i aria-hidden="true">·</i> {studentCount(total)}</>}</span>}
         </div>
         <GlobeMap countries={countries} selectedCode={code} onSelect={select}
           cities={cities} selectedCityId={city?.id} onSelectCity={id => select(code, id)} campuses={campuses}
           selectedSchool={school} onSelectCampuses={items => {
             if (items.length === 1) select(code, city.id, items[0].id);
             else {
+              focusHeading.current = true;
               setCluster({ city: city.id, ids: items.map(item => item.id) });
               if (selectedSchoolName) onSelect(code, city.id);
             }
           }} />
         <figcaption className="globe-atlas-caption">
-          <span>Drag to rotate</span>
+          <span>Drag to rotate<span className="globe-key-hint"> · Home to reset</span></span>
           {campuses.length > 0 ? <span className="globe-legend"><i className="globe-legend-campus" aria-hidden="true" /> Verified campus</span>
             : <>
               {(country ? cities : countries).some(place => place.count > 0) && <span className="globe-legend"><i aria-hidden="true" /> {country ? 'Cities with students' : 'Countries with students'}</span>}
@@ -251,7 +267,7 @@ export default function GlobePage({ eligible, loading, selectedCode, selectedCit
             <button className="account" type="button" onClick={() => openMembers(null)}>Browse members <ArrowRight size={16} /></button>
           </PanelState>
         ) : (
-          <PlacePanel countries={countries} placeData={placeData} country={country} city={city} schools={schools} school={school}
+          <PlacePanel key={JSON.stringify([code, city?.id, school?.id ?? school?.label, currentCluster])} countries={countries} placeData={placeData} country={country} city={city} schools={schools} school={school}
             heading={heading} onSelect={select} openMembers={openMembers} openCommunity={community && (() => openCampus(community.institution_id))}
             cluster={currentCluster} clearCluster={() => setCluster(null)} />
         )}

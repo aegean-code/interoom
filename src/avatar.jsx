@@ -21,13 +21,17 @@ export function Avatar({ name, userId, path: initialPath, className = 'avatar' }
   const { api, path } = usePhotoPath(userId, initialPath);
   const [image, setImage] = useState(null);
   useEffect(() => {
+    if (!path) return;
     let active = true;
     const load = () => { if (!document.hidden) api.url(path).then(url => { if (active) setImage({ path, url }); }).catch(() => { if (active) setImage(null); }); };
     load(); const timer = setInterval(load, 240_000); window.addEventListener('focus', load);
     return () => { active = false; clearInterval(timer); window.removeEventListener('focus', load); };
   }, [api, path]);
   const url = image?.path === path ? image.url : null;
-  return <span className={`${className} profile-avatar`} aria-hidden="true">{url ? <img src={url} alt="" decoding="async" referrerPolicy="no-referrer" onError={() => { api.invalidate(path); setImage(null); }} /> : (name || 'Member').trim().split(/\s+/).slice(0, 2).map(word => word[0]).join('')}</span>;
+  const initials = (name || 'Member').trim().split(/\s+/).slice(0, 2).map(word => word[0]).join('');
+  return <span className={`${className} profile-avatar`} aria-hidden="true" data-initials={url ? undefined : initials}>
+    {url && <img src={url} alt="" decoding="async" referrerPolicy="no-referrer" onError={() => { api.invalidate(path); setImage(null); }} />}
+  </span>;
 }
 
 export function AvatarEditor({ userId, name, path: initialPath, disabled = false }) {

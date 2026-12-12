@@ -32,6 +32,11 @@
   }
 
   root.dataset.motion = reducedMotion ? 'reduce' : 'system';
+  function syncVisibility() {
+    root.toggleAttribute('data-page-hidden', document.hidden);
+  }
+  syncVisibility();
+  document.addEventListener('visibilitychange', syncVisibility);
   applyTheme();
   if (colorScheme.addEventListener) colorScheme.addEventListener('change', applyTheme);
   else colorScheme.addListener(applyTheme);
@@ -49,6 +54,7 @@
       reducedMotion = Boolean(value);
       root.dataset.motion = reducedMotion ? 'reduce' : 'system';
       save('interoom_motion', root.dataset.motion);
+      window.dispatchEvent(new Event('interoom-motion-change'));
     },
   };
 })();

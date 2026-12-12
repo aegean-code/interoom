@@ -78,7 +78,7 @@ test('replies and reactions notify the author once, excluding own actions',async
   await asUser(4,'insert into public.reactions(post_id) values($1)',[target]);
   await asUser(4,'delete from public.reactions where post_id=$1',[target]);
   await asUser(4,'insert into public.reactions(post_id) values($1)',[target]);
-  await asUser(3,'insert into public.reactions(post_id) values($1)',[target]);
+  await assert.rejects(() => asUser(3,'insert into public.reactions(post_id) values($1)',[target]), e => e.code === '42501');
   assert.deepEqual((await inbox(3)).items.map(x=>x.kind).sort(),['reaction','reply']);
   assert.equal((await inbox(4)).items.length,0);
   await asUser(3,'delete from public.posts where id=$1',[target]);

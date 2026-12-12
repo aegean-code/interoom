@@ -30,3 +30,13 @@ After cross-checking the IB map-pins against current official institution addres
 | American School of Brasilia | https://www.eabdf.br/inquire |
 
 For each of these, the existing proposal's coordinates originated in the associated IB School profile; its campus/city was checked against the institution's official address. **The remaining 90 records remain pending and not publicly mapped.** Do not automatically publish all remaining points; verify campus coordinates and aliases individually. The original 12 records and student records were preserved. A pending record is not evidence that the school participates in Interoom.
+
+## Individual checks on December 12, 2026
+
+The following three pending coordinates match the map fields in the respective IB records. The schools’ own sites confirm the campus addresses. The table records a source review only. Publication still goes through the existing institution review screen. A campus pin carries no claim of partnership.
+
+| School and address source | IB school record | Latitude | Longitude |
+| --- | --- | ---: | ---: |
+| [International Christian School of Vienna](https://www.icsv.at/), Wagramer Strasse 175 / Panethgasse 6a, 1220 Vienna | [050221](https://www.ibo.org/school/050221/) | 48.2584386 | 16.4487531 |
+| [Antwerp International School](https://www.ais-antwerp.be/), Veltwijcklaan 180, 2180 Antwerp (Ekeren) | [000051](https://www.ibo.org/school/000051/) | 51.283505 | 4.429648 |
+| [International School of Brussels](https://www.isb.be/), Kattenberg 19, 1170 Brussels | [000050](https://www.ibo.org/school/000050/) | 50.793637 | 4.43128 |

@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useCallback, useEffect, useId, useRef, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
   ArrowLeft, ArrowRight, ArrowUpRight, BookOpen, Bookmark, Compass, Flag, Globe2, GraduationCap, Hash, Heart, ShieldCheck,
@@ -14,7 +14,8 @@ import { newPoll, PollFields, PostPoll } from './polls';
 import { PostImagePicker, PostImages, uploadPostImage } from './post-images';
 import { roomById, rooms } from './rooms';
 import { campusIdFromRoom, currentRoute, roomUrl, studyGroupIdFromRoom } from './routing';
-import { Status, useAction, useResource } from './async-ui';
+import { Disclosure } from './disclosure';
+import { Status, useAction, useResource, useConfirmation } from './async-ui';
 import { CampusPage } from './campus';
 import { campusApi } from './campus-api';
 import { StudyGroupsPage, StudyResourceText, moderateStudyPost } from './study-groups';
@@ -26,16 +27,25 @@ import { MessagesPage, UnreadBadge, useMessaging } from './messaging';
 import { NotificationBell, useNotifications, useRoomReadMarker } from './notifications';
 import { clearInvitation, invitationCode, readInvitation } from './invitations';
 import { InvitationDashboard } from './invitations.jsx';
-import { MembersPage } from './members';
+import './members.css';
 import { Avatar, AvatarEditor, AvatarProvider } from './avatar';
 import { MemberMiniProfile } from './member-mini-profile';
 import { AdminPanel, StudentBadge, StudentVerification } from './trust';
 import { RegistrationFields, registrationFields, validateRegistration } from './registration';
 import { HelpLinks, HelpPage, isHelpView } from './safety';
-import { SettingsPage } from './settings';
+import './settings.css';
+import { useMotionVisible } from './motion';
+import './fonts.css';
 import './style.css';
+import './motion.css';
 
-const GlobePage = lazy(() => import('./student-globe'));
+const loadGlobe = () => import('./student-globe');
+const GlobePage = lazy(loadGlobe);
+const SettingsPage = lazy(() => import('./settings').then(module => ({ default: module.SettingsPage })));
+const MembersPage = lazy(() => import('./members').then(module => ({ default: module.MembersPage })));
+function prepareGlobe() {
+  if (!navigator.connection?.saveData) loadGlobe().catch(() => {});
+}
 const timestamp = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 const kinds = { posts: 'post', replies: 'reply', messages: 'message' };
 const feedFilters = [['recent', 'All rooms'], ['joined', 'Joined rooms'], ['saved', 'Saved']];
@@ -43,37 +53,64 @@ const feedOrders = [['latest', 'Latest'], ['trending', 'Trending'], ['popular', 
 
 function OrbitalGlobe({ onExplore }) {
   const [paused, setPaused] = useState(false);
-  return <div className={`globe-art ${paused ? 'globe-paused' : ''}`}>
-    <button type="button" className="globe-visual-link" onClick={onExplore} aria-label="Explore the Student Globe" title="Explore the Student Globe">
+  const art = useRef(null);
+  const visible = useMotionVisible(art);
+  return <div ref={art} className={`globe-art ${paused || !visible ? 'globe-paused' : ''}`}>
+    <div className="globe-target">
+      <button type="button" className="globe-visual-link" onPointerEnter={prepareGlobe} onFocus={prepareGlobe} onClick={onExplore} aria-label="Explore the Student Globe" title="Explore the Student Globe" />
       <div className="globe-illustration" aria-hidden="true">
-      <svg className="globe-orbit" viewBox="0 0 220 220">
-        <defs><path id="globe-type-path" d="M 110,110 m -98,0 a 98,98 0 1,1 196,0 a 98,98 0 1,1 -196,0" /></defs>
-        <text><textPath href="#globe-type-path" textLength="615">INTEROOM · AROUND THE WORLD · INTEROOM · AROUND THE WORLD · </textPath></text>
-      </svg>
-      <div className="globe-tilt"><div className="globe-sphere">
-        <div className="globe-meridians">{[0, 45, 90, 135].map(angle => <span key={angle} style={{ transform: `rotateY(${angle}deg)` }} />)}</div>
-        <span className="globe-equator" /><span className="globe-latitude globe-north" /><span className="globe-latitude globe-south" />
-      </div></div>
-      <svg className="globe-star" viewBox="0 0 32 32"><path d="M16 2v28M2 16h28M6 6l20 20M6 26L26 6" fill="none" stroke="currentColor" strokeWidth="2" /></svg>
+        <svg className="globe-orbit" viewBox="0 0 220 220">
+          <defs><path id="globe-type-path" d="M 110,110 m -98,0 a 98,98 0 1,1 196,0 a 98,98 0 1,1 -196,0" /></defs>
+          <text><textPath href="#globe-type-path" textLength="615">INTEROOM · AROUND THE WORLD · INTEROOM · AROUND THE WORLD · </textPath></text>
+        </svg>
+        <div className="globe-tilt"><div className="globe-sphere">
+          <div className="globe-meridians">{[0, 45, 90, 135].map(angle => <span key={angle} style={{ transform: `rotateY(${angle}deg)` }} />)}</div>
+          <span className="globe-equator" /><span className="globe-latitude globe-north" /><span className="globe-latitude globe-south" />
+        </div></div>
+        <svg className="globe-star" viewBox="0 0 32 32"><path d="M16 2v28M2 16h28M6 6l20 20M6 26L26 6" fill="none" stroke="currentColor" strokeWidth="2" /></svg>
       </div>
-    </button>
-    <button className="globe-toggle" aria-label={paused ? 'Play globe animation' : 'Pause globe animation'} onClick={() => setPaused(value => !value)}>
+    </div>
+    <button className="globe-toggle" aria-label={paused ? 'Play motion on globe' : 'Pause motion on globe'} onClick={() => setPaused(value => !value)}>
       {paused ? <Play size={11} /> : <Pause size={11} />} {paused ? 'Play motion' : 'Pause motion'}
     </button>
   </div>;
 }
 
-function Modal({ title, close, children, busy = false }) {
+function Modal({ title, close, children, busy = false, anchor }) {
   const dialog = useRef(null);
   const headingId = useId();
-  useEffect(() => {
+  useLayoutEffect(() => {
     const element = dialog.current;
+    const previous = anchor ?? document.activeElement;
     element.showModal();
-    return () => element.close();
-  }, []);
+    const position = () => {
+      if (!anchor) return;
+      const rect = anchor.getBoundingClientRect();
+      const width = element.offsetWidth;
+      const left = rect.right + width + 22 < window.innerWidth ? rect.right + 12 : rect.left - width - 12;
+      const fits = window.innerWidth >= 960 && left >= 12 && rect.top >= 0 && rect.bottom <= window.innerHeight;
+      element.classList.toggle('member-anchored', fits);
+      if (fits) {
+        element.style.setProperty('--profile-x', left + 'px');
+        element.style.setProperty('--profile-y', Math.max(16, Math.min(rect.top - 48, window.innerHeight - 680)) + 'px');
+      }
+    };
+    position();
+    if (anchor) window.addEventListener('resize', position);
+    return () => {
+      window.removeEventListener('resize', position);
+      element.close();
+      if (previous?.isConnected) previous.focus({ preventScroll: true });
+    };
+  }, [anchor]);
 
   return (
-    <dialog ref={dialog} aria-labelledby={headingId} onCancel={event => { event.preventDefault(); if (!busy) close(); }}>
+    <dialog ref={dialog} className={anchor ? 'member-dialog' : undefined} aria-labelledby={headingId}
+      onClick={event => {
+        if (!anchor || event.target !== event.currentTarget) return;
+        const box = event.currentTarget.getBoundingClientRect();
+        if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) close();
+      }} onCancel={event => { event.preventDefault(); if (!busy) close(); }}>
       <div className="dialog-title">
         <h2 id={headingId}>{title}</h2>
         <button className="icon-button" aria-label="Close" disabled={busy} onClick={close}><X size={20} /></button>
@@ -332,12 +369,12 @@ function Author({ entry, onMember }) {
   return (
     <div className="author">
       <button type="button" className="author-avatar-button" disabled={!onMember || !entry.author_id}
-        onClick={() => onMember(entry.author_id)} aria-label={`View ${name}'s profile`}>
+        aria-haspopup="dialog" onClick={event => onMember(entry.author_id, event.currentTarget)} aria-label={`View ${name}'s profile`}>
         <Avatar name={name} userId={entry.author_id} path={entry.profile?.avatar_path} />
       </button>
       <div>
         <button type="button" className="author-name-button" disabled={!onMember || !entry.author_id}
-          onClick={() => onMember(entry.author_id)}><strong>{name}</strong></button>
+          aria-haspopup="dialog" onClick={event => onMember(entry.author_id, event.currentTarget)}><strong>{name}</strong></button>
         <AmbassadorBadge appointment={entry.profile?.ambassadors} /><StudentBadge verification={entry.profile?.student_verifications} />
         <MemberBadges badges={entry.badges} achievementsOnly />
         <small>
@@ -377,7 +414,7 @@ function EntryForm({ table, fields, profile, requireProfile, onSent, label, focu
 
 const replyPageSize = 20;
 
-function ReplyComposer({ postId, parentId, entry, label, focus, profile, requireProfile, onSent, cancel }) {
+function ReplyComposer({ postId, parentId, entry, label, focus, profile, requireProfile, onSent, cancel, confirm }) {
   const [body, setBody] = useState(entry?.body ?? '');
   const [images, setImages] = useState(entry?.reply_images ?? []);
   const [expectedEdit] = useState(entry?.edited_at);
@@ -408,6 +445,7 @@ function ReplyComposer({ postId, parentId, entry, label, focus, profile, require
         uploaded.current.clear();
         setBody('');
         setImages([]);
+        confirm(entry ? 'Reply updated' : 'Reply sent');
         await onSent();
       } finally { setStatus(''); }
     }, cause => {
@@ -460,7 +498,9 @@ function ReplyCard({ entry, postId, newest, refresh, onChanged, ...actions }) {
     {replying && <ReplyComposer postId={postId} parentId={entry.id}
       label={entry.profile?.username ? `Reply to @${entry.profile.username}` : 'Reply to this comment'} focus {...actions}
       onSent={async () => { setReplying(false); setExpanded(true); setBranchRevision(value => value + 1); await refresh(1); }} />}
-    {expanded && <ReplyBranch key={branchRevision} postId={postId} parentId={entry.id} newest={newest} onChanged={onChanged} {...actions} />}
+    <Disclosure open={expanded}>
+      <ReplyBranch key={branchRevision} postId={postId} parentId={entry.id} newest={newest} onChanged={onChanged} {...actions} />
+    </Disclosure>
   </article>;
 }
 
@@ -499,6 +539,8 @@ function Post({ post, refresh, update, onRoom, campus, studyGroup, initiallyExpa
   const [expanded, setExpanded] = useState(initiallyExpanded);
   const [confirmHide, setConfirmHide] = useState(false);
   const postElement = useRef(null);
+  const [likedHere, setLikedHere] = useState(false);
+  const fresh = actions.confirmation?.id === post.id;
   const repliesId = useId();
   const updatePoll = useCallback(poll => update(post.id, current => ({ ...current, poll })), [post.id, update]);
   useEffect(() => {
@@ -515,7 +557,7 @@ function Post({ post, refresh, update, onRoom, campus, studyGroup, initiallyExpa
   }
 
   return (
-    <article className="post" ref={postElement}>
+    <article className="post" ref={postElement} data-published={fresh || undefined}>
       <div className="entry-head">
         <Author entry={post} onMember={actions.openMember} />
         {(campus || studyGroup) ? (post.campus_pinned_at && <span className="campus-pinned-label"><Pin size={14} aria-hidden="true" /> {studyGroup ? 'Pinned discussion' : 'Announcement'}</span>)
@@ -526,10 +568,12 @@ function Post({ post, refresh, update, onRoom, campus, studyGroup, initiallyExpa
       <PostImages images={post.post_images} />
       {post.poll && <PostPoll postId={post.id} poll={post.poll} onUpdate={updatePoll} />}
       <div className="post-actions">
-        <button className={post.liked ? 'liked' : ''} aria-pressed={post.liked} aria-label={post.liked ? 'Remove like' : 'Like post'} disabled={pending} onClick={() => {
+        <button className={post.liked && likedHere ? 'like-confirmed' : ''} onAnimationEnd={() => setLikedHere(false)} aria-pressed={post.liked} aria-label={`${post.liked ? 'Remove like' : post.author_id === actions.userId ? 'Likes on your post' : 'Like post'} · ${post.reactionCount || 0} ${post.reactionCount === 1 ? 'like' : 'likes'}`}
+          disabled={pending || (!post.liked && post.author_id === actions.userId)} onClick={() => {
           if (!actions.profile) return actions.requireProfile();
           run(async () => {
             await setReaction(post, actions.userId);
+            setLikedHere(!post.liked);
             update(post.id, current => ({
               ...current, liked: !post.liked,
               reactionCount: Math.max(0, current.reactionCount + Number(!post.liked) - Number(current.liked)),
@@ -539,6 +583,7 @@ function Post({ post, refresh, update, onRoom, campus, studyGroup, initiallyExpa
         <button aria-expanded={expanded} aria-controls={repliesId} onClick={() => setExpanded(value => !value)}><MessageCircle size={17} />{post.replyCount ? `${post.replyCount} ${post.replyCount === 1 ? 'reply' : 'replies'}` : 'Reply'}</button>
         {canSave && <button type="button" className="post-save" aria-pressed={post.saved} aria-label={post.saved ? 'Remove saved post' : 'Save post'} disabled={pending} onClick={() => run(async () => {
           await setPostBookmark(post.id, !post.saved);
+          actions.confirm(post.saved ? 'Removed from saved posts' : 'Post saved');
           if (savedFeed) await refresh();
           else update(post.id, current => ({ ...current, saved: !post.saved }));
         }, 'Couldn’t update your saved posts. Try again.')}><Bookmark size={17} fill={post.saved ? 'currentColor' : 'none'} />{post.saved ? 'Saved' : 'Save'}</button>}
@@ -557,9 +602,9 @@ function Post({ post, refresh, update, onRoom, campus, studyGroup, initiallyExpa
         <button type="button" className="text-button danger" disabled={pending} onClick={() => moderate('hide')}>Confirm hide</button>
       </div>}
       {error && <p className="error" role="alert">{error}</p>}
-      <div id={repliesId} hidden={!expanded}>{expanded && <Replies post={post} onReplyChange={delta => {
+      <Disclosure id={repliesId} open={expanded}><Replies post={post} onReplyChange={delta => {
         if (delta) update(post.id, current => ({ ...current, replyCount: Math.max(0, current.replyCount + delta) }));
-      }} {...actions} />}</div>
+      }} {...actions} /></Disclosure>
     </article>
   );
 }
@@ -618,14 +663,15 @@ function Feed({ roomId, member, onRoom, postId, markRoomRead, memberships, canSa
     : feedSort !== 'latest' ? 'No posts with enough activity yet. Try Latest.'
     : savedFeed ? (page ? 'No saved posts on this page.' : 'No saved posts yet.')
     : joinedFeed ? (memberships?.items?.length ? 'No posts in your joined rooms yet.' : 'Join a room to see its posts here.')
-    : 'No posts in this room yet.';
+    : roomId ? 'No discussions here yet. Start one with New post.' : 'No discussions yet. Ask the community a question with New post.';
 
   return (
-    <div className="feed">
-      {canSave && !roomId && !postId && <nav className="view-switch personal-feed-switch" aria-label="Post filters">
+    <div className="feed" aria-busy={!resource.items && !resource.error}>
+      {!postId && <div className="feed-tools">
+      {canSave && !roomId && <nav className="view-switch personal-feed-switch" aria-label="Post filters">
         {feedFilters.map(([value, label]) => <button key={value} aria-pressed={filter === value} onClick={() => { setFilter(value); resetPage(); }}>{label}</button>)}
       </nav>}
-      {!postId && <div className="post-search" role="search" aria-label="Post search">
+      <div className="post-search" role="search" aria-label="Post search">
         <label className="post-search-input"><Search size={17} aria-hidden="true" />
           <input type="search" aria-label="Search posts" placeholder="Search posts" maxLength={120} value={query} onChange={event => setQuery(event.target.value)} />
         </label>
@@ -639,10 +685,11 @@ function Feed({ roomId, member, onRoom, postId, markRoomRead, memberships, canSa
             <option value="latest">Recency</option>
           </select>
         </>}
-      </div>}
-      {!postId && !query.trim() && <nav className="view-switch post-sort" aria-label="Sort posts">
+      </div>
+      {!query.trim() && <nav className="view-switch post-sort" aria-label="Sort posts">
         {feedOrders.map(([value, label]) => <button key={value} aria-pressed={feedSort === value} onClick={() => { setFeedSort(value); resetPage(); }}>{label}</button>)}
       </nav>}
+      </div>}
       <Status resource={resource} loading={searching ? 'Searching posts…' : 'Loading posts…'} />
       {postId && <button className="text-button" onClick={() => onRoom(roomId, 'posts')}>All posts in this room</button>}
       {posts?.length === 0 && <p className="state" role="status">{emptyMessage}</p>}
@@ -753,15 +800,21 @@ function App() {
   const closeMenu = useRef(null);
   const settingsButton = useRef(null);
   const [modal, setModal] = useState(null);
-  const [memberPreview, setMemberPreview] = useState(null);
+  const [preview, setPreview] = useState(null);
   const [notice, setNotice] = useState('');
+  const [confirmation, confirm] = useConfirmation();
   const [revision, setRevision] = useState(0);
   const [admin, setAdmin] = useState(null);
   const [roleError, setRoleError] = useState(false);
   const [roleRetry, setRoleRetry] = useState(0);
   const userId = sessionUser?.id;
+  const memberPreview = preview?.viewer === userId ? preview?.id : null;
+  useEffect(() => { setPreview(null); }, [userId, route]);
   const registration = registrationState?.userId === userId ? registrationState?.status : null;
   const member = Boolean(userId && registration?.complete);
+  // Keep the public masthead in place while an existing session resolves.
+  // The feed still requires a completed registration and its own RLS checks.
+  const checkingHome = !roomId && view === 'posts' && userId && !registration && !profileError;
   const needsOnboarding = registration?.required && !registration.complete;
   const room = roomById[roomId];
   const helpView = isHelpView(view);
@@ -986,8 +1039,10 @@ function App() {
     setNotice('');
   }
 
-  const actions = { profile: member ? profile : null, userId, requireProfile, onReport: setModal,
-    openMember: id => canMessage && setMemberPreview(id) };
+  function openMember(id, anchor, onChanged) {
+    if (canMessage && id) setPreview({ id, anchor, onChanged, viewer: userId });
+  }
+  const actions = { profile: member ? profile : null, userId, requireProfile, onReport: setModal, openMember, confirm, confirmation };
   const accountName = needsOnboarding ? 'Finish registration' : profile?.name || (userId ? 'Set up profile' : 'Sign in');
 
   return (
@@ -996,7 +1051,7 @@ function App() {
       {mobile && <div className="mobile-backdrop" aria-hidden="true" onClick={() => setMobile(false)} />}
       <aside id="community-navigation" className={`sidebar ${mobile ? 'sidebar-open' : ''}`} aria-label="Community navigation">
         {mobile && <button type="button" className="icon-button mobile-close" ref={closeMenu} aria-label="Close navigation" onClick={() => setMobile(false)}><X size={21} /></button>}
-        <button className="brand" onClick={() => navigate(null)}><span className="brand-icon"><MessageCircle size={21} /></span>interoom</button>
+        <button className="brand" onClick={() => navigate(null)}><span className="brand-icon"><Globe2 size={25} /></span>interoom</button>
         <p className="sidebar-caption">A community for international students.</p>
         <nav>
           <button className={!room && !specialView ? 'current' : ''} aria-current={!room && !specialView ? 'page' : undefined} onClick={() => navigate(null)}><Compass size={18} /> All conversations</button>
@@ -1023,6 +1078,7 @@ function App() {
         <header className="topbar">
           <button className="icon-button mobile-menu" ref={mobileMenu} aria-label="Open navigation" aria-expanded={mobile} aria-controls="community-navigation" onClick={() => setMobile(!mobile)}><Menu size={23} /></button>
           <span className="topbar-label">The student community</span>
+          <button className="mobile-brand" onClick={() => navigate(null)}>interoom</button>
           {admin && <span className="admin-label">Admin</span>}
           <div className="topbar-actions">
             {member && <button className="icon-button" aria-label={`Messages${inbox.unread_count ? `, ${inbox.unread_count} unread` : ''}`} onClick={() => navigate(null, 'messages')}><MessageCircle size={20} /><UnreadBadge count={inbox.unread_count} /></button>}
@@ -1035,11 +1091,13 @@ function App() {
 
         <main id="main-content" className="content" tabIndex={-1}>
           {notice && view === 'members' && <p className="demo-note" role="status">{notice}</p>}
-          {view === 'settings' ? <SettingsPage section={settingsSection} select={openSettings} close={closeSettings}
-            user={sessionUser} eligible={canMessage} signIn={requireProfile} editProfile={requireProfile} signOut={signOut}
-            editDetails={canMessage ? () => navigate(null, 'members', null, null, null, { editDetails: true }) : undefined}
-            campus={registration?.institution} onCampusChange={updateCampusSharing} inbox={inbox} />
-          : helpView ? <HelpPage view={view} /> : userId && !member ? <section className="signin-state">
+          {view === 'settings' ? <Suspense fallback={<p className="state" role="status">Opening settings…</p>}>
+            <SettingsPage section={settingsSection} select={openSettings} close={closeSettings}
+              user={sessionUser} eligible={canMessage} signIn={requireProfile} editProfile={requireProfile} signOut={signOut}
+              editDetails={canMessage ? () => navigate(null, 'members', null, null, null, { editDetails: true }) : undefined}
+              campus={registration?.institution} onCampusChange={updateCampusSharing} inbox={inbox} />
+          </Suspense>
+          : helpView ? <HelpPage view={view} /> : userId && !member && !checkingHome ? <section className="signin-state">
             {profileError ? <><h2>Couldn’t load your profile</h2><button className="text-button" onClick={requireProfile}>Try again</button></>
               : needsOnboarding ? <><h2>Finish registration</h2><p>Choose your school or university and country to join the community.</p><button className="primary" onClick={requireProfile}>Finish registration</button></>
               : <p role="status">Loading your profile…</p>}
@@ -1049,7 +1107,7 @@ function App() {
                 <GlobePage key={userId || 'guest'} eligible={canMessage} loading={profileLoading} selectedCode={countryCode} selectedCityId={cityId} selectedSchoolName={schoolName} onSelect={changeGlobePlace} signIn={requireProfile} openMembers={code => navigate(null, 'members', null, null, code)} openCampus={openCampus} editProfile={() => navigate(null, 'members', null, null, null, { editProfile: true })} />
               </Suspense>
             ) : view === 'campus' ? (
-              <CampusPage key={`${userId}:${institutionId}:${registration?.institution?.id}`} institutionId={institutionId}
+              <CampusPage openMember={openMember} key={`${userId}:${institutionId}:${registration?.institution?.id}`} institutionId={institutionId}
                 eligible={canMessage} signIn={requireProfile} editProfile={requireProfile} onOpen={openCampus} onBack={() => openCampus(null)}
                 onGlobe={item => canMessage ? navigate(null, 'globe', null, null, item.country_code,
                   { cityId: item.globe_city_id, schoolName: item.id }) : requireProfile()}
@@ -1077,16 +1135,18 @@ function App() {
                 onSkip={() => navigate(null)} />
             ) : <section className="signin-state"><h1>Getting started</h1><button className="primary" onClick={requireProfile}>Sign in or complete profile</button></section>
             : view === 'members' ? (
-              <MembersPage key={userId || 'guest'} userId={userId} eligible={canMessage} signIn={requireProfile}
-                countryCode={countryCode} startEditing={editProfile} editDetails={editDetails}
-                onReport={setModal} onInvite={() => setModal('invite')} openPrivacy={() => openSettings('privacy')} startRecommended={showRecommendations} clearRecommendations={() => clearRouteParams(['show'])}
-                campus={registration?.institution} profileLocationKey={JSON.stringify([profile?.country, profile?.school, registration?.institution])}
-                clearCountry={() => clearRouteParams(['country', 'city', 'school'])} clearProfileEdit={() => clearRouteParams(['edit'])}
-                openConversation={id => navigate(null, 'messages', id)} openMember={id => canMessage && setMemberPreview(id)} />
-            ) : view === 'verification' ? <StudentVerification key={`${userId}:${profile?.school}`} userId={userId} eligible={canMessage} signIn={requireProfile} editProfile={requireProfile} /> : view === 'messages' ? <MessagesPage key={userId || 'guest'} userId={userId} eligible={canMessage} inbox={inbox} conversationId={conversationId} openConversation={id => navigate(null, 'messages', id)} signIn={requireProfile} openPrivacy={() => openSettings('privacy')} openMember={id => canMessage && setMemberPreview(id)} /> : view === 'ambassadors' ? <AmbassadorDirectory member={member} signIn={requireProfile} /> : <AdminPanel userId={userId} member={member} admin={admin} roleError={roleError} refreshRole={() => setRoleRetry(v => v + 1)} signIn={requireProfile} onChanged={() => setProfileRetry(v => v + 1)} openCampus={openCampus} />}
+              <Suspense fallback={<p className="state" role="status">Opening member directory…</p>}>
+                <MembersPage key={userId || 'guest'} userId={userId} eligible={canMessage} signIn={requireProfile}
+                  countryCode={countryCode} startEditing={editProfile} editDetails={editDetails}
+                  onReport={setModal} onInvite={() => setModal('invite')} openPrivacy={() => openSettings('privacy')} startRecommended={showRecommendations} clearRecommendations={() => clearRouteParams(['show'])}
+                  campus={registration?.institution} profileLocationKey={JSON.stringify([profile?.country, profile?.school, registration?.institution])}
+                  clearCountry={() => clearRouteParams(['country', 'city', 'school'])} clearProfileEdit={() => clearRouteParams(['edit'])}
+                  openConversation={id => navigate(null, 'messages', id)} openMember={openMember} />
+              </Suspense>
+            ) : view === 'verification' ? <StudentVerification key={`${userId}:${profile?.school}`} userId={userId} eligible={canMessage} signIn={requireProfile} editProfile={requireProfile} /> : view === 'messages' ? <MessagesPage key={userId || 'guest'} userId={userId} eligible={canMessage} inbox={inbox} conversationId={conversationId} openConversation={id => navigate(null, 'messages', id)} signIn={requireProfile} openPrivacy={() => openSettings('privacy')} openMember={openMember} /> : view === 'ambassadors' ? <AmbassadorDirectory member={member} signIn={requireProfile} /> : <AdminPanel userId={userId} member={member} admin={admin} roleError={roleError} refreshRole={() => setRoleRetry(v => v + 1)} signIn={requireProfile} onChanged={() => setProfileRetry(v => v + 1)} openCampus={openCampus} />}
           </> : <>
           {!room ? <section className="welcome">
-            <div className="welcome-copy"><span className="welcome-eyebrow">Different schools. A shared room.</span><h1>Welcome to<br /><em>Interoom.</em></h1><p>A place to talk about school, moving abroad, and the things your friends back home might not get.</p><div className="welcome-note"><span>New here? Start with a hello.</span><button className="text-button" onClick={() => navigate('general', 'chat')}>Go to General <ArrowRight size={14} /></button></div><button className="text-button welcome-globe-link" onClick={() => navigate(null, 'globe')}><Globe2 size={14} /> Explore the Student Globe</button></div>
+            <div className="welcome-copy"><span className="welcome-eyebrow">Different schools. A shared room.</span><h1>Welcome to<br /><em>Interoom.</em></h1><p>A place to talk about school, moving abroad, and the things your friends back home might not get.</p><div className="welcome-note"><button className="text-button" onClick={() => navigate('general', 'chat')}>Say hello in General <ArrowRight size={15} /></button><button className="text-button welcome-globe-link" onPointerEnter={prepareGlobe} onFocus={prepareGlobe} onClick={() => navigate(null, 'globe')}>Explore the Student Globe <ArrowUpRight size={15} /></button></div></div>
             <OrbitalGlobe onExplore={() => navigate(null, 'globe')} />
           </section> : <div className="page-intro">
             <button className="text-button back" onClick={() => navigate(null)}><ArrowLeft size={15} /> All conversations</button>
@@ -1109,7 +1169,7 @@ function App() {
                 ) : <h2>Conversations</h2>}
                 {view === 'posts' && <button className="primary" onClick={() => profile ? setModal('compose') : requireProfile()}><Plus size={17} /> New post</button>}
               </div>
-              {view === 'chat' ? (
+              {checkingHome ? <p className="state loading-discussions" role="status">Loading your profile…</p> : view === 'chat' ? (
                 <Chat key={roomId} roomId={roomId} member={member} markRoomRead={notifications.readRoom} {...actions} />
               ) : (
                 <Feed key={`${userId}:${roomId}:${revision}:${postId}:${sort}`} initialSort={sort ?? 'latest'} roomId={roomId} postId={postId} member={member} memberships={memberships} canSave={canMessage} onRoom={navigate} markRoomRead={notifications.readRoom} {...actions} />
@@ -1132,6 +1192,7 @@ function App() {
         <footer className="site-footer"><HelpLinks /></footer>
       </div>
 
+      <div className="action-confirmation" role="status">{confirmation?.message}</div>
       {modal === 'auth' && (!userId || registration || recovery) && <Modal title={recovery ? 'Choose a new password' : needsOnboarding ? 'Finish registration' : profile ? 'Your profile' : supabase && !userId ? 'Sign in to Interoom' : 'Choose a display name'} close={() => { setModal(null); setAuthNotice(''); }}>
         <AuthForm key={`${userId}:${Boolean(profile)}:${recovery}:${authMode}`} initialMode={authMode} initialNotice={authNotice} recovery={recovery} metadata={sessionUser?.user_metadata}
           userId={userId} profile={profile} registration={registration} invitation={invitation} onClearInvitation={forgetInvitation} onSaved={handleProfileSaved} onSignOut={signOut}
@@ -1144,10 +1205,12 @@ function App() {
       {(modal === 'compose' || modal?.campus || modal?.studyGroup) && <Compose selectedRoom={modal?.campus?.room_id ?? modal?.studyGroup?.room_id ?? roomId}
         space={modal?.campus ?? modal?.studyGroup} close={() => setModal(null)} onPosted={post => {
           navigate(post.room_id, 'posts', null, post.id);
+          confirm('Post published', post.id);
           setRevision(value => value + 1);
         }} />}
-      {memberPreview && canMessage && <Modal title="Member profile" close={() => setMemberPreview(null)}>
-        <MemberMiniProfile memberId={memberPreview} />
+      {memberPreview && canMessage && <Modal title="Member profile" anchor={preview.anchor} close={() => setPreview(null)}>
+        <MemberMiniProfile memberId={memberPreview} key={memberPreview} onChanged={preview.onChanged}
+          openConversation={id => { setPreview(null); navigate(null, 'messages', id); }} />
       </Modal>}
       {modal?.kind && <Modal title={modal.kind === 'user' ? 'Report member' : modal.kind === 'study_group' ? 'Report study group' : `Report ${modal.kind}`} close={() => setModal(null)}>
         <ReportForm report={modal} onSent={() => { setModal(null); setNotice('Report sent.'); }} />

@@ -104,6 +104,9 @@ test('a linked institution and existing badge require campus approval before joi
   assert.deepEqual(await selectPosts(3), [], 'approved accounts must join');
   await join(3);
   assert.equal((await selectPosts(3)).length, 1);
+  const campusPreview = await rpc(3, 'select public.member_mini_profile($1) as value', [id(2)]);
+  assert.deepEqual(campusPreview.recent_posts, []);
+  assert.deepEqual(campusPreview.reputation, { posts: 0, replies: 0, reputation: 0 });
   assert.deepEqual(await selectPosts(9), []);
   assert.deepEqual(await as(9, 'select id from public.replies where post_id = $1', [post.id]), []);
   await assert.rejects(() => as(9, "insert into public.replies(post_id,body) values($1,'Foreign reply')", [post.id]), denied);
@@ -605,9 +608,14 @@ test('study group notification mutes preserve membership and discussion activity
   await mute(9, 'study_approved');
   await as(6, 'select public.study_group_review($1,$2,$3,true)', [group, id(9), request.requested_at]);
   assert.deepEqual(await notices('study_approved'), []);
+  const preview = n => rpc(9, 'select public.member_mini_profile($1) as value', [id(n)]);
+  const beforeAuthor = await preview(6), beforePeer = await preview(9);
   const [discussion] = await as(6, "insert into public.posts(room_id,body) values($1,'Private study notes') returning id", [groupRoom]);
   await mute(6, 'study_discussion');
   const reply = await saveReply(9, discussion.id, 'Group reply without a bell alert', [], { request: id(166) });
   assert.deepEqual(await notices('reply'), []);
+  await as(9, 'insert into public.reactions(post_id) values($1)', [discussion.id]);
+  assert.deepEqual(await preview(6), beforeAuthor);
+  assert.deepEqual(await preview(9), beforePeer);
   assert.deepEqual(await as(6, 'select id from public.replies where id=$1', [reply]), [{ id: reply }]);
 });

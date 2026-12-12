@@ -93,3 +93,44 @@
 .member-avatar-button { display: grid; place-items: center; flex: none; border-radius: 50%; }
 .member-name-button { font-weight: inherit; font-size: inherit; line-height: inherit; overflow-wrap: anywhere; }
 .member-avatar-button:hover, .member-name-button:hover { color: var(--accent); }
+
+/* Directory and contribution summaries */
+.member-grid { gap: 24px 34px; }
+.member-card {
+  border: 0; border-top: 1px solid var(--control-line); border-radius: 0;
+  background: transparent; padding: 21px 0 0;
+}
+.member-card h2 { font: 600 24px/1.12 var(--font-display); letter-spacing: -.02em; margin-bottom: 3px; }
+.member-card header { margin-bottom: 10px; }
+.member-card .dm-avatar { width: 50px; height: 50px; background: var(--sage-strong); }
+.member-card small { font-size: 14px; }
+.member-card .member-bio { margin: 9px 0; font-size: 15px; line-height: 1.6; }
+.member-card .profile-topics { margin: 6px 0 18px; gap: 4px; }
+.profile-topics > div { display: grid; grid-template-columns: 82px minmax(0, 1fr); align-items: baseline; }
+.profile-topics dt { font-size: 13px; }
+.profile-topics .member-tags { display: block; overflow-wrap: anywhere; }
+.profile-topics .member-tags li { display: inline; padding: 0; font-size: 14px; background: none; color: var(--ink-soft); }
+.profile-topics .member-tags li + li::before { content: ' · '; color: var(--muted); }
+.member-card-actions { padding-top: 8px; margin-top: 0; border: none; gap: 6px 14px; }
+.member-card-actions .text-button { min-height: 36px; font-size: 13px; }
+.member-card .reputation-stats { margin: auto 0 0; border: none; font-size: 13px; }
+.member-card:where(:not(:has(.reputation-stats))) .member-card-actions { margin-top: auto; }
+.reputation-stats { font-size: 14px; padding-block: 14px; gap: 8px 14px; }
+.reputation-tier { padding: 4px 7px; font-size: 13px; background: var(--accent-soft); border: none; }
+.reputation-tier.reputation-silver { background: var(--surface-warm); }
+.reputation-tier.reputation-gold { background: var(--warning-soft); }
+.reputation-tier.reputation-platinum { background: var(--sage-strong); }
+.reputation-explanation { font-size: 13px; }
+.reputation-explanation summary { cursor: pointer; width: fit-content; color: var(--ink-soft); font-weight: 500; padding: 3px 0; }
+.reputation-explanation p { margin: 5px 0 0; font-size: 13px; }
+.member-mini .reputation-stats { border-bottom: 0; padding-bottom: 0; }
+.member-mini .member-mini-posts { padding-top: 12px; }
+@media (max-width: 700px) {
+  .members-toolbar { gap: 10px; margin-bottom: 0; border: 0; padding-bottom: 17px; }
+  .members-toolbar .view-switch { gap: 0; }
+  .members-toolbar .member-search-form { flex-basis: 100%; min-width: 0; }
+  .members-toolbar .view-switch button { padding-inline: 7px; min-height: 44px; }
+  .member-search-form input { font-size: 16px; }
+  .member-card .reputation-stats { gap: 6px 9px; }
+  .member-grid { gap: 17px; }
+}

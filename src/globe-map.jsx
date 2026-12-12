@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { geoArea, geoBounds, geoCentroid, geoContains, geoDistance, geoGraticule, geoOrthographic, geoPath } from 'd3-geo';
 import { Minus, Plus, RotateCcw } from 'lucide-react';
 import { feature, mesh } from 'topojson-client';
@@ -6,6 +6,7 @@ import topology from 'world-atlas/countries-110m.json';
 import regionalTopologyUrl from 'world-atlas/countries-50m.json?url';
 import isoCodes from 'i18n-iso-countries/codes.json';
 import { globeScale, wheelPixels, zoomGlobe } from './globe-camera';
+import { useGlobeCamera } from './use-globe-camera';
 import './globe-map.css';
 
 const worldView = { center: [18, 21], zoom: 1 };
@@ -15,8 +16,25 @@ const noPlaces = [];
 const campusZoomLimit = 600;
 const sphere = { type: 'Sphere' };
 const graticule = geoGraticule().step([30, 30])();
-const land = feature(topology, topology.objects.land);
+const land = feature(topology, topology.objects.land.geometries[0]);
 const borders = mesh(topology, topology.objects.countries, (a, b) => a !== b);
+// Use the same Natural Earth outlines throughout a flight. During the
+// wide-angle portion, skip vertices closer than about one screen pixel.
+function simplifyLine(points) {
+  const line = [points[0]];
+  for (let i = 1; i < points.length - 1; i++) {
+    const [x, y] = points[i];
+    const [u, v] = line[line.length - 1];
+    if ((x - u) ** 2 + (y - v) ** 2 >= 1) line.push(points[i]);
+  }
+  line.push(points[points.length - 1]);
+  return line.length >= 4 ? line : points;
+}
+const flightLand = {
+  ...land, geometry: { ...land.geometry,
+    coordinates: land.geometry.coordinates.map(polygon => polygon.map(simplifyLine)) },
+};
+const flightBorders = { ...borders, coordinates: borders.coordinates.map(simplifyLine) };
 const countryCodes = new Map(isoCodes.map(([code, , numeric]) => [numeric, code]));
 const countryShapes = new Map(feature(topology, topology.objects.countries).features.flatMap(shape => {
   const code = countryCode(shape);
@@ -35,20 +53,37 @@ function longitudeIntervals(west, east) {
   return [[west, east]];
 }
 
+function indexPolygons(shapes) {
+  return shapes.flatMap(shape => {
+    const code = countryCode(shape);
+    const { geometry } = shape;
+    const polygons = geometry.type === 'Polygon' ? [geometry]
+      : geometry.coordinates.map(coordinates => ({ type: 'Polygon', coordinates }));
+    return polygons.map(polygon => {
+      const [[west, south], [east, north]] = geoBounds(polygon);
+      return { code, polygon, south, north, longitudes: longitudeIntervals(west, east) };
+    });
+  });
+}
+const regionalOutlines = indexPolygons([...countryShapes.values()]);
+
 async function loadRegionalDetail() {
   if (!regionalDetailRequest) {
     regionalDetailRequest = fetch(regionalTopologyUrl).then(async response => {
       if (!response.ok) throw new Error('Regional coastline data is unavailable');
       const detail = await response.json();
-      return feature(detail, detail.objects.countries).features.flatMap(shape => {
-        const code = countryCode(shape);
-        const { geometry } = shape;
-        const polygons = geometry.type === 'Polygon' ? [geometry] : geometry.coordinates.map(coordinates => ({ type: 'Polygon', coordinates }));
-        return polygons.map(polygon => {
-          const [[west, south], [east, north]] = geoBounds(polygon);
-          return { code, polygon, south, north, longitudes: longitudeIntervals(west, east) };
-        });
-      });
+      const shapes = detail.objects.countries.geometries;
+      const polygons = [];
+      let start = performance.now();
+      for (const shape of shapes) {
+        polygons.push(...indexPolygons([feature(detail, shape)]));
+        if (performance.now() - start > 8) {
+          // Yield between countries so gestures and text entry stay responsive.
+          await new Promise(resolve => setTimeout(resolve, 0));
+          start = performance.now();
+        }
+      }
+      return polygons;
     }).catch(error => {
       regionalDetailRequest = undefined;
       throw error;
@@ -119,7 +154,6 @@ function regionalView(code, cities, selectedCityId, selectedSchool) {
   const selectedCity = cities.find(city => city.id === selectedCityId);
   const cityCenter = cityCoordinates(selectedCity);
   const campusCenter = cityCoordinates(selectedSchool);
-  if (campusCenter) return { center: campusCenter, zoom: 100 };
   const projection = orthographic(center).scale(1).translate([0, 0]);
   const outline = countryShapes.get(code)?.geometry;
   let extent = .1;
@@ -142,7 +176,7 @@ function regionalView(code, cities, selectedCityId, selectedSchool) {
   }
 
   const countryZoom = Math.max(1, Math.min(30, .415 / (globeScale * extent)));
-  if (cityCenter) return { center: cityCenter, zoom: Math.min(62, Math.max(20, countryZoom * 2.8)) };
+  if (cityCenter || campusCenter) return { center: campusCenter ?? cityCenter, zoom: Math.min(55, Math.max(18, countryZoom * 2.25)) };
   return { center, zoom: countryZoom };
 }
 
@@ -164,7 +198,7 @@ function visibleGraticule([longitude, latitude], zoom) {
   ]).step([step, step]).precision(step)();
 }
 
-function drawGlobe(canvas, { size, center, zoom, projection, pins, selectedCode, selectedPin, regional, regionalDetail }) {
+function drawGlobe(canvas, { size, center, zoom, projection, pins, selectedCode, selectedPin, regional, regionalDetail, interacting }) {
   const radius = projection.scale();
   const pixelSize = Math.round(size * Math.min(window.devicePixelRatio || 1, 2));
   if (canvas.width !== pixelSize || canvas.height !== pixelSize) {
@@ -211,18 +245,18 @@ function drawGlobe(canvas, { size, center, zoom, projection, pins, selectedCode,
   ocean.addColorStop(1, colors.seaEnd);
   draw(sphere, ocean);
   let selectedShape = countryShapes.get(selectedCode);
-  if (regional && regionalDetail && zoom >= 2.5) {
+  if (zoom >= 2.5) {
     const nearbyLand = [];
     const selectedLand = [];
-    for (const item of visibleRegionalPolygons(regionalDetail, center, size, radius)) {
+    for (const item of visibleRegionalPolygons(regionalDetail || regionalOutlines, center, size, radius)) {
       const group = item.code === selectedCode ? selectedLand : nearbyLand;
       group.push(item.polygon);
     }
     draw({ type: 'GeometryCollection', geometries: nearbyLand }, colors.land, colors.border, .65);
     selectedShape = { type: 'GeometryCollection', geometries: selectedLand };
   } else {
-    draw(land, colors.land);
-    draw(borders, null, colors.border, .8);
+    draw(interacting ? flightLand : land, colors.land);
+    draw(interacting ? flightBorders : borders, null, colors.border, .8);
   }
   if (selectedShape) draw(selectedShape, colors.selected, colors.selectedEdge, 1);
   draw(visibleGraticule(center, zoom), null, colors.grid, .55);
@@ -239,12 +273,12 @@ function drawGlobe(canvas, { size, center, zoom, projection, pins, selectedCode,
     const grouped = pin.campuses?.length > 1;
     const catalogLocation = !campus && pin.place.count === 0;
     const markerSize = grouped ? 9 : regional ? 6 : 4.5;
-    const color = campus ? colors.campus : catalogLocation ? colors.catalog : colors.student;
+    const color = pin === selectedPin ? colors.student : campus ? colors.campus : catalogLocation ? colors.catalog : colors.student;
     if (pin === selectedPin) {
       ctx.beginPath();
-      ctx.arc(pin.x, pin.y, markerSize + 4, 0, 2 * Math.PI);
+      ctx.arc(pin.x, pin.y, markerSize + 5, 0, 2 * Math.PI);
       ctx.strokeStyle = color;
-      ctx.lineWidth = 1.25;
+      ctx.lineWidth = 2.5;
       ctx.stroke();
     }
 
@@ -280,10 +314,10 @@ export function GlobeMap({
   const showCampuses = campuses.length > 0;
   const focus = useMemo(() => regionalView(selectedCode, cities, selectedCityId, selectedSchool),
     [selectedCode, cities, selectedCityId, selectedSchool]);
-  const { center: [focusLongitude, focusLatitude], zoom: focusZoom } = focus;
   const [size, setSize] = useState(0);
   const [regionalDetail, setRegionalDetail] = useState(null);
-  const [{ center, zoom }, setView] = useState(focus);
+  const { view: { center, zoom }, setView, moving, interrupt, resetView } =
+    useGlobeCamera(canvas, focus, selectedCode, selectedCityId, selectedSchool?.id);
   const [dragging, setDragging] = useState(false);
   const [adjustingCamera, setAdjustingCamera] = useState(false);
   const [hover, setHover] = useState(null);
@@ -292,7 +326,7 @@ export function GlobeMap({
     .scale(radius)
     .translate([size / 2, size / 2])
     .clipExtent([[-3, -3], [size + 3, size + 3]])
-    .precision(.25), [center, radius, size]);
+    .precision(moving || dragging ? .75 : .25), [center, radius, size, moving, dragging]);
   const pins = useMemo(() => {
     const places = showCampuses ? campuses : regional ? cities : countries;
     const projected = places.flatMap(place => {
@@ -306,13 +340,14 @@ export function GlobeMap({
     const groups = [];
     // Keep the representative dot on a real campus point. Nearby dots open a
     // choice list, including when their physical coordinates are identical.
-    for (const pin of projected) {
+    const chosen = projected.find(pin => pin.place.id === selectedSchool?.id);
+    for (const pin of chosen ? [chosen, ...projected.filter(pin => pin !== chosen)] : projected) {
       const group = groups.find(item => Math.hypot(item.x - pin.x, item.y - pin.y) < 14);
       if (group) group.campuses.push(pin.place);
       else groups.push({ ...pin, campuses: [pin.place] });
     }
     return groups;
-  }, [campuses, center, cities, countries, projection, regional, showCampuses, size]);
+  }, [campuses, center, cities, countries, projection, regional, showCampuses, size, selectedSchool?.id]);
   const selectedPin = showCampuses ? pins.find(pin => pin.campuses.some(place => place.id === selectedSchool?.id))
     : regional ? pins.find(pin => pin.place.id === selectedCityId) : null;
 
@@ -326,43 +361,45 @@ export function GlobeMap({
   }, []);
 
   useEffect(() => {
-    setView({ center: [focusLongitude, focusLatitude], zoom: focusZoom });
     setHover(null);
-  }, [focusLongitude, focusLatitude, focusZoom, selectedCode, selectedCityId, selectedSchool?.id]);
+  }, [selectedCode, selectedCityId, selectedSchool?.id]);
 
+  const interacting = moving || dragging || adjustingCamera;
   useEffect(() => {
-    if (!regional || regionalDetail) return;
+    if (!regional || regionalDetail || interacting) return;
     let active = true;
-    loadRegionalDetail().then(detail => {
-      if (active) setRegionalDetail(detail);
-    }, () => {});
-    return () => { active = false; };
-  }, [regional, regionalDetail]);
+    // Let the selection commit before starting the more expensive topology
+    // decode. A new flight or gesture cancels this idle window.
+    const timer = setTimeout(() => {
+      loadRegionalDetail().then(detail => {
+        if (active) setRegionalDetail(detail);
+      }, () => {});
+    }, 120);
+    return () => { active = false; clearTimeout(timer); };
+  }, [regional, regionalDetail, interacting]);
 
   useEffect(() => () => clearTimeout(detailTimer.current), []);
 
   // Use the lighter outlines during continuous input and redraw detail at rest.
-  const detailForFrame = dragging || adjustingCamera ? null : regionalDetail;
-  useEffect(() => {
+  const detailForFrame = interacting ? null : regionalDetail;
+  // Animation ticks already run in requestAnimationFrame. Another frame here
+  // would cancel intermediate paints when React commits the next camera view.
+  useLayoutEffect(() => {
     if (!size) return;
-    let frame = 0;
-    function redraw() {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => drawGlobe(canvas.current, {
-        size, center, zoom, projection, pins, selectedCode, selectedPin, regional, regionalDetail: detailForFrame,
-      }));
-    }
+    const redraw = () => drawGlobe(canvas.current, {
+      size, center, zoom, projection, pins, selectedCode, selectedPin, regional, regionalDetail: detailForFrame, interacting,
+    });
     redraw();
     window.addEventListener('interoom-theme-change', redraw);
-    return () => { cancelAnimationFrame(frame); window.removeEventListener('interoom-theme-change', redraw); };
-  }, [center, detailForFrame, pins, projection, regional, selectedCode, selectedPin, size, zoom]);
+    return () => window.removeEventListener('interoom-theme-change', redraw);
+  }, [center, detailForFrame, interacting, pins, projection, regional, selectedCode, selectedPin, size, zoom]);
 
   const deferDetail = useCallback(() => {
     if (!regional || !regionalDetail) return;
     setAdjustingCamera(true);
     clearTimeout(detailTimer.current);
     detailTimer.current = setTimeout(() => setAdjustingCamera(false), 125);
-  }, [regional, regionalDetail]);
+  }, [regional, regionalDetail, interacting]);
 
   const zoomLimit = city ? campusZoomLimit : regional ? regionalZoomLimit : worldZoomLimit;
   useEffect(() => {
@@ -372,6 +409,7 @@ export function GlobeMap({
     let anchor;
     function onWheel(event) {
       if (!event.deltaY) return;
+      interrupt();
       event.preventDefault();
       const bounds = element.getBoundingClientRect();
       anchor = [event.clientX - bounds.left, event.clientY - bounds.top];
@@ -394,9 +432,10 @@ export function GlobeMap({
       element.removeEventListener('wheel', onWheel);
       cancelAnimationFrame(frame);
     };
-  }, [deferDetail, size, zoomLimit]);
+  }, [deferDetail, size, zoomLimit, interrupt]);
 
   function changeZoom(direction) {
+    interrupt();
     setHover(null);
     deferDetail();
     setView(current => {
@@ -409,7 +448,7 @@ export function GlobeMap({
     setHover(null);
     clearTimeout(detailTimer.current);
     setAdjustingCamera(false);
-    setView(focus);
+    resetView();
   }
 
   function hitTest(event) {
@@ -449,6 +488,7 @@ export function GlobeMap({
 
   function startPointer(event) {
     if (event.button !== 0) return;
+    interrupt();
     if (event.pointerType === 'touch') {
       if (touchPoints.current.size === 2) return;
       touchPoints.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
@@ -477,7 +517,7 @@ export function GlobeMap({
       }
     }
     if (!active) {
-      if (event.pointerType === 'mouse') setHover(hitTest(event));
+      if (!moving && event.pointerType === 'mouse') setHover(hitTest(event));
       return;
     }
     if (active.id !== event.pointerId || !radius) return;
@@ -515,6 +555,7 @@ export function GlobeMap({
   function handleKey(event) {
     const directions = { ArrowLeft: [-12, 0], ArrowRight: [12, 0], ArrowUp: [0, 12], ArrowDown: [0, -12] };
     if (Object.hasOwn(directions, event.key)) {
+      interrupt();
       event.preventDefault();
       setHover(null);
       deferDetail();
@@ -536,7 +577,7 @@ export function GlobeMap({
   const keyboardSelection = selectedCityId !== null
     ? 'Choose a campus from the list, or return to the country view to choose a different city.'
     : `Choose a ${regional ? 'city' : 'country'} from the list.`;
-  return <div className="student-globe-map">
+  return <div className="student-globe-map" data-moving={moving || undefined}>
     <p id={instructions} className="sr-only">Drag or use the arrow keys to rotate. Use the mouse wheel, pinch, or the buttons to zoom. Press Home to reset. {keyboardSelection}</p>
     <canvas ref={canvas} width="300" height="300" role="region" tabIndex={0}
       aria-label="Interactive student globe" aria-describedby={instructions}
@@ -544,7 +585,7 @@ export function GlobeMap({
       onKeyDown={handleKey} onPointerDown={startPointer} onPointerMove={movePointer}
       onPointerUp={endPointer} onPointerCancel={endPointer} onLostPointerCapture={endPointer}
       onPointerLeave={() => setHover(null)} />
-    {label && !dragging && <span className={['student-globe-tooltip', !hover && 'student-globe-city-label', label.campuses && 'student-globe-campus-label'].filter(Boolean).join(' ')} aria-hidden="true" style={{
+    {label && !dragging && !moving && <span className={['student-globe-tooltip', !hover && 'student-globe-city-label', label.campuses && 'student-globe-campus-label'].filter(Boolean).join(' ')} aria-hidden="true" style={{
       left: Math.max(tooltipMargin, Math.min(size - tooltipMargin, label.x)),
       top: Math.max(label.y - 38, 5),
     }}>{tooltip}</span>}
