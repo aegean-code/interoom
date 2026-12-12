@@ -1,25 +1,8 @@
-/* latin-ext */
-@font-face {
-  font-family: 'DM Sans';
-  font-style: normal;
-  font-weight: 400 700;
-  font-display: swap;
-  src: url(/fonts/dm-sans-latin-ext.woff2) format('woff2');
-  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
-}
-/* latin */
-@font-face {
-  font-family: 'DM Sans';
-  font-style: normal;
-  font-weight: 400 700;
-  font-display: swap;
-  src: url(/fonts/dm-sans-latin.woff2) format('woff2');
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
-}
-
 :root {
+  --font-body: 'Atkinson Hyperlegible Next', 'Segoe UI', Arial, sans-serif;
+  --font-display: 'Alegreya', Georgia, serif;
   color-scheme: light;
-  font-family: 'Segoe UI Variable', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
+  font-family: var(--font-body);
   font-synthesis: none;
   color: var(--ink);
   background: var(--background);
@@ -165,7 +148,7 @@ h1, h2, p { margin-top: 0; }
 .content { max-width: 1240px; margin: 0 auto; padding: 48px 46px 65px; }
 .welcome { display: grid; grid-template-columns: minmax(0,1fr) 245px; gap: 48px; align-items: center; padding: 0 0 36px; border-bottom: 1px solid var(--line); margin-bottom: 30px; }
 .welcome-eyebrow { display: block; color: var(--muted); font-size: 10px; letter-spacing: 1.6px; text-transform: uppercase; margin-bottom: 18px; }
-.welcome h1 { font-family: Georgia, 'Times New Roman', serif; font-weight: 400; font-size: clamp(42px,4.3vw,60px); letter-spacing: -2px; line-height: 1.04; margin: 0 0 20px; }
+.welcome h1 { font-family: var(--font-display); font-weight: 400; font-size: clamp(42px,4.3vw,60px); letter-spacing: -2px; line-height: 1.04; margin: 0 0 20px; }
 .welcome h1 em { color: var(--accent); font-weight: 400; }
 .welcome-copy>p { font-size: 14px; color: var(--muted); line-height: 1.8; max-width: 440px; margin: 0; }
 .welcome-note { display: flex; align-items: center; flex-wrap: wrap; gap: 7px 16px; padding-top: 21px; }
@@ -192,7 +175,7 @@ h1, h2, p { margin-top: 0; }
 @keyframes orbit-turn { to { transform: rotate(360deg); } }
 @keyframes globe-turn { to { transform: rotateY(360deg); } }
 .page-intro { margin-bottom: 28px; }
-.page-intro h1 { font-family: Georgia, 'Times New Roman', serif; font-size: 36px; font-weight: 400; letter-spacing: -1px; margin-bottom: 10px; }
+.page-intro h1 { font-family: var(--font-display); font-size: 36px; font-weight: 400; letter-spacing: -1px; margin-bottom: 10px; }
 .page-intro p { color: var(--muted); line-height: 1.7; font-size: 14px; margin: 0; }
 .below { display: grid; grid-template-columns: minmax(0,1fr) 245px; gap: 35px; align-items: start; }
 .main-column { min-width: 0; }
@@ -350,7 +333,7 @@ dialog::backdrop { background: var(--overlay); }
 .ambassador-list { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; }
 .ambassador-card { display: flex; align-items: flex-start; gap: 18px; padding: 26px; background: var(--paper); border: 1px solid var(--line); border-top: 3px solid var(--accent); border-radius: 5px; }
 .ambassador-card>svg { color: var(--accent); flex-shrink: 0; }
-.ambassador-card h2 { font-family: Georgia,serif; font-size: 22px; font-weight: 400; margin: 0 0 15px; overflow-wrap: anywhere; }
+.ambassador-card h2 { font-family: var(--font-display); font-size: 22px; font-weight: 400; margin: 0 0 15px; overflow-wrap: anywhere; }
 .ambassador-card strong { display: block; font-size: 14px; overflow-wrap: anywhere; }
 .ambassador-card p { font-size: 12px; color: var(--muted); margin: 6px 0; }
 .ambassador-note { color: var(--muted); font-size: 12px; line-height: 1.8; margin: 30px 0 0; max-width: 600px; }
@@ -394,7 +377,7 @@ dialog::backdrop { background: var(--overlay); }
 .auth-globe-stamp { display: grid; place-items: center; width: 88px; height: 88px; margin: 0 auto 17px; border: 1px dashed var(--control-line); border-radius: 50%; background: var(--background); transform: rotate(-8deg); }
 .auth-globe-stamp img { display: block; }
 .auth-eyebrow { display: block; color: var(--accent); font-size: 10px; letter-spacing: 1.4px; text-transform: uppercase; }
-.auth-welcome h3 { font-family: Georgia, 'Times New Roman', serif; font-size: clamp(25px, 6vw, 31px); font-weight: 400; letter-spacing: -.7px; margin: 9px 0 10px; }
+.auth-welcome h3 { font-family: var(--font-display); font-size: clamp(25px, 6vw, 31px); font-weight: 400; letter-spacing: -.7px; margin: 9px 0 10px; }
 .auth-form .auth-welcome p { max-width: 290px; margin: 0 auto; line-height: 1.65; }
 .auth-email-choice { justify-content: center; width: 100%; min-height: 50px; border-radius: 7px; font-size: 14px; }
 .auth-email-choice svg:last-child { margin-left: auto; }
