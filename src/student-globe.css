@@ -8,7 +8,7 @@
 }
 .student-globe-heading h1 {
   margin: 0 0 9px;
-  font: 400 clamp(38px, 4.7vw, 62px)/1.04 Georgia, 'Times New Roman', serif;
+  font: 400 clamp(38px, 4.7vw, 62px)/1.04 var(--font-display);
   letter-spacing: -.045em;
 }
 .student-globe-heading p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.65; }
@@ -57,7 +57,7 @@
 .globe-country-heading { margin-bottom: 16px; }
 .globe-country-panel h2 {
   margin: 0;
-  font: 400 clamp(26px, 3.1vw, 36px)/1.12 Georgia, 'Times New Roman', serif;
+  font: 400 clamp(26px, 3.1vw, 36px)/1.12 var(--font-display);
   letter-spacing: -.035em;
   overflow-wrap: anywhere;
 }
