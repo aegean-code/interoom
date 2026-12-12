@@ -4,9 +4,9 @@ import { readFile } from 'node:fs/promises';
 import { countryFlagUrl } from '../src/country-flags.js';
 
 test('country flags support real ISO country codes and reject arbitrary values', () => {
-  assert.equal(countryFlagUrl('AT'), 'https://flagcdn.com/w40/at.png');
-  assert.equal(countryFlagUrl('br'), 'https://flagcdn.com/w40/br.png');
-  for (const code of [null, '', 'USA', ' A', '../foo', '🇦🇹', 42]) {
+  assert.equal(countryFlagUrl('AT'), '/flags/at.webp');
+  assert.equal(countryFlagUrl('br'), '/flags/br.webp');
+  for (const code of [null, '', 'USA', 'ZZ', ' A', '../foo', '🇦🇹', 42]) {
     assert.equal(countryFlagUrl(code), null);
   }
 });
