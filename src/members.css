@@ -31,7 +31,7 @@
 .member-remove { margin-left: auto; }
 .member-pending { color: var(--muted); font-size: 12px; }
 .member-empty { text-align: center; padding: 55px 20px; color: var(--muted); }
-.member-empty h2 { font-family: Georgia,serif; font-weight: 400; font-size: 26px; color: var(--ink); margin: 17px 0 10px; }
+.member-empty h2 { font-family: var(--font-display); font-weight: 400; font-size: 26px; color: var(--ink); margin: 17px 0 10px; }
 .member-empty p { font-size: 14px; line-height: 1.7; }
 .member-request-banner { width: 100%; display: flex; gap: 12px; align-items: center; text-align: left; border: 1px solid var(--control-line); border-radius: 5px; padding: 15px; background: var(--sage); color: var(--ink); margin: 0 0 24px; font-size: 13px; }
 .member-request-banner span:last-child { margin-left: auto; font-weight: 600; }
@@ -86,3 +86,10 @@
 @media (max-width: 700px) {
   .reputation-stats { gap: 7px 10px; }
 }
+
+.member-avatar-button, .member-name-button {
+  color: inherit; background: transparent; border: 0; padding: 0; text-align: left;
+}
+.member-avatar-button { display: grid; place-items: center; flex: none; border-radius: 50%; }
+.member-name-button { font-weight: inherit; font-size: inherit; line-height: inherit; overflow-wrap: anywhere; }
+.member-avatar-button:hover, .member-name-button:hover { color: var(--accent); }

@@ -28,6 +28,7 @@ import { clearInvitation, invitationCode, readInvitation } from './invitations';
 import { InvitationDashboard } from './invitations.jsx';
 import { MembersPage } from './members';
 import { Avatar, AvatarEditor, AvatarProvider } from './avatar';
+import { MemberMiniProfile } from './member-mini-profile';
 import { AdminPanel, StudentBadge, StudentVerification } from './trust';
 import { RegistrationFields, registrationFields, validateRegistration } from './registration';
 import { HelpLinks, HelpPage, isHelpView } from './safety';
@@ -326,12 +327,17 @@ function EntryControls({ entry, table, userId, profile, onDelete, onReport }) {
   );
 }
 
-function Author({ entry }) {
+function Author({ entry, onMember }) {
+  const name = entry.profile?.name || 'Member';
   return (
     <div className="author">
-      <Avatar name={entry.profile?.name} userId={entry.author_id} path={entry.profile?.avatar_path} />
+      <button type="button" className="author-avatar-button" disabled={!onMember || !entry.author_id}
+        onClick={() => onMember(entry.author_id)} aria-label={`View ${name}'s profile`}>
+        <Avatar name={name} userId={entry.author_id} path={entry.profile?.avatar_path} />
+      </button>
       <div>
-        <strong>{entry.profile?.name || 'Member'}</strong>
+        <button type="button" className="author-name-button" disabled={!onMember || !entry.author_id}
+          onClick={() => onMember(entry.author_id)}><strong>{name}</strong></button>
         <AmbassadorBadge appointment={entry.profile?.ambassadors} /><StudentBadge verification={entry.profile?.student_verifications} />
         <MemberBadges badges={entry.badges} achievementsOnly />
         <small>
@@ -437,7 +443,7 @@ function ReplyCard({ entry, postId, newest, refresh, onChanged, ...actions }) {
   const toggle = () => { setExpanded(!expanded); setReplying(false); };
 
   return <article className="short-entry">
-    <div className="entry-head"><Author entry={entry} /><EntryControls entry={entry} table="replies" onDelete={() => refresh(-1)} {...actions} /></div>
+    <div className="entry-head"><Author entry={entry} onMember={actions.openMember} /><EntryControls entry={entry} table="replies" onDelete={() => refresh(-1)} {...actions} /></div>
     {editing ? <ReplyComposer entry={entry} postId={postId} focus label="Edit reply" {...actions}
       cancel={() => setEditing(false)} onSent={async () => { setEditing(false); await refresh(); }} /> : <>
       {entry.body && <p>{entry.body}</p>}
@@ -511,7 +517,7 @@ function Post({ post, refresh, update, onRoom, campus, studyGroup, initiallyExpa
   return (
     <article className="post" ref={postElement}>
       <div className="entry-head">
-        <Author entry={post} />
+        <Author entry={post} onMember={actions.openMember} />
         {(campus || studyGroup) ? (post.campus_pinned_at && <span className="campus-pinned-label"><Pin size={14} aria-hidden="true" /> {studyGroup ? 'Pinned discussion' : 'Announcement'}</span>)
           : <button className="room-tag" onClick={() => onRoom(post.room_id)}><Hash size={14} />{roomById[post.room_id]?.name ?? 'Campus'}</button>}
       </div>
@@ -697,7 +703,7 @@ function Chat({ roomId, member, markRoomRead, ...actions }) {
         {resource.items?.length === 0 && <p className="state">No messages yet. Say hello.</p>}
         {resource.items?.map(entry => (
           <article className="short-entry" key={entry.id}>
-            <div className="entry-head"><Author entry={entry} /><EntryControls entry={entry} table="messages" onDelete={refresh} {...actions} /></div>
+            <div className="entry-head"><Author entry={entry} onMember={actions.openMember} /><EntryControls entry={entry} table="messages" onDelete={refresh} {...actions} /></div>
             <p>{entry.body}</p>
           </article>
         ))}
@@ -747,6 +753,7 @@ function App() {
   const closeMenu = useRef(null);
   const settingsButton = useRef(null);
   const [modal, setModal] = useState(null);
+  const [memberPreview, setMemberPreview] = useState(null);
   const [notice, setNotice] = useState('');
   const [revision, setRevision] = useState(0);
   const [admin, setAdmin] = useState(null);
@@ -979,7 +986,8 @@ function App() {
     setNotice('');
   }
 
-  const actions = { profile: member ? profile : null, userId, requireProfile, onReport: setModal };
+  const actions = { profile: member ? profile : null, userId, requireProfile, onReport: setModal,
+    openMember: id => canMessage && setMemberPreview(id) };
   const accountName = needsOnboarding ? 'Finish registration' : profile?.name || (userId ? 'Set up profile' : 'Sign in');
 
   return (
@@ -1074,8 +1082,8 @@ function App() {
                 onReport={setModal} onInvite={() => setModal('invite')} openPrivacy={() => openSettings('privacy')} startRecommended={showRecommendations} clearRecommendations={() => clearRouteParams(['show'])}
                 campus={registration?.institution} profileLocationKey={JSON.stringify([profile?.country, profile?.school, registration?.institution])}
                 clearCountry={() => clearRouteParams(['country', 'city', 'school'])} clearProfileEdit={() => clearRouteParams(['edit'])}
-                openConversation={id => navigate(null, 'messages', id)} />
-            ) : view === 'verification' ? <StudentVerification key={`${userId}:${profile?.school}`} userId={userId} eligible={canMessage} signIn={requireProfile} editProfile={requireProfile} /> : view === 'messages' ? <MessagesPage key={userId || 'guest'} userId={userId} eligible={canMessage} inbox={inbox} conversationId={conversationId} openConversation={id => navigate(null, 'messages', id)} signIn={requireProfile} openPrivacy={() => openSettings('privacy')} /> : view === 'ambassadors' ? <AmbassadorDirectory member={member} signIn={requireProfile} /> : <AdminPanel userId={userId} member={member} admin={admin} roleError={roleError} refreshRole={() => setRoleRetry(v => v + 1)} signIn={requireProfile} onChanged={() => setProfileRetry(v => v + 1)} openCampus={openCampus} />}
+                openConversation={id => navigate(null, 'messages', id)} openMember={id => canMessage && setMemberPreview(id)} />
+            ) : view === 'verification' ? <StudentVerification key={`${userId}:${profile?.school}`} userId={userId} eligible={canMessage} signIn={requireProfile} editProfile={requireProfile} /> : view === 'messages' ? <MessagesPage key={userId || 'guest'} userId={userId} eligible={canMessage} inbox={inbox} conversationId={conversationId} openConversation={id => navigate(null, 'messages', id)} signIn={requireProfile} openPrivacy={() => openSettings('privacy')} openMember={id => canMessage && setMemberPreview(id)} /> : view === 'ambassadors' ? <AmbassadorDirectory member={member} signIn={requireProfile} /> : <AdminPanel userId={userId} member={member} admin={admin} roleError={roleError} refreshRole={() => setRoleRetry(v => v + 1)} signIn={requireProfile} onChanged={() => setProfileRetry(v => v + 1)} openCampus={openCampus} />}
           </> : <>
           {!room ? <section className="welcome">
             <div className="welcome-copy"><span className="welcome-eyebrow">Different schools. A shared room.</span><h1>Welcome to<br /><em>Interoom.</em></h1><p>A place to talk about school, moving abroad, and the things your friends back home might not get.</p><div className="welcome-note"><span>New here? Start with a hello.</span><button className="text-button" onClick={() => navigate('general', 'chat')}>Go to General <ArrowRight size={14} /></button></div><button className="text-button welcome-globe-link" onClick={() => navigate(null, 'globe')}><Globe2 size={14} /> Explore the Student Globe</button></div>
@@ -1138,6 +1146,9 @@ function App() {
           navigate(post.room_id, 'posts', null, post.id);
           setRevision(value => value + 1);
         }} />}
+      {memberPreview && canMessage && <Modal title="Member profile" close={() => setMemberPreview(null)}>
+        <MemberMiniProfile memberId={memberPreview} />
+      </Modal>}
       {modal?.kind && <Modal title={modal.kind === 'user' ? 'Report member' : modal.kind === 'study_group' ? 'Report study group' : `Report ${modal.kind}`} close={() => setModal(null)}>
         <ReportForm report={modal} onSent={() => { setModal(null); setNotice('Report sent.'); }} />
       </Modal>}
