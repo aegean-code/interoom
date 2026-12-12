@@ -19,7 +19,7 @@
 
 :root {
   color-scheme: light;
-  font-family: 'DM Sans', sans-serif;
+  font-family: 'Segoe UI Variable', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
   font-synthesis: none;
   color: var(--ink);
   background: var(--background);
@@ -530,3 +530,32 @@ dialog::backdrop { background: var(--overlay); }
 .study-description, .study-title { overflow-wrap: anywhere; }
 .study-title { display: inline; text-align: left; }
 .study-access { font-size: .9rem; }
+
+/* Interoom editorial refresh: make the platform feel like a student publication,
+   not a collection of identically styled dashboard panels. */
+:root { --display-font: 'Palatino Linotype', 'Book Antiqua', Palatino, Georgia, serif; }
+.welcome h1, .page-intro h1, .member-empty h2, .settings-panel h2 {
+  font-family: var(--display-font);
+  letter-spacing: -.035em;
+}
+.welcome h1 { line-height: 1.1; }
+.welcome-copy > p { max-width: 485px; line-height: 1.75; font-size: 15px; }
+.welcome-eyebrow { letter-spacing: .12em; font-weight: 600; }
+.content { max-width: 1190px; }
+.member-card { border-radius: 3px; padding: 25px 26px; }
+.member-grid { gap: 14px; }
+.member-card h2 { letter-spacing: -.025em; }
+.settings-panel { border-radius: 3px; }
+.sidebar nav button svg, .topbar-actions svg { stroke-width: 1.8; }
+.globe-visual-link {
+  display: block; width: 220px; height: 220px; padding: 0; margin: 0;
+  background: transparent; border: 0; border-radius: 50%; color: inherit;
+  cursor: pointer;
+}
+.globe-visual-link:hover .globe-illustration { filter: brightness(1.12); }
+.globe-visual-link:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+.globe-visual-link .globe-illustration { pointer-events: none; }
+@media (max-width: 700px) {
+  .globe-visual-link { width: 100px; height: 100px; overflow: visible; }
+}
+:root[data-motion="reduce"] .globe-visual-link .globe-illustration { transition: none; }
