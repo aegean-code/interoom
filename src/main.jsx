@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useCallback, useEffect, useId, useRef, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
   ArrowLeft, ArrowRight, ArrowUpRight, BookOpen, Bookmark, Compass, Flag, Globe2, GraduationCap, Hash, Heart, ShieldCheck,
@@ -72,17 +72,41 @@ function OrbitalGlobe({ onExplore }) {
   </div>;
 }
 
-function Modal({ title, close, children, busy = false }) {
+function Modal({ title, close, children, busy = false, anchor }) {
   const dialog = useRef(null);
   const headingId = useId();
-  useEffect(() => {
+  useLayoutEffect(() => {
     const element = dialog.current;
+    const previous = anchor ?? document.activeElement;
     element.showModal();
-    return () => element.close();
-  }, []);
+    const position = () => {
+      if (!anchor) return;
+      const rect = anchor.getBoundingClientRect();
+      const width = element.offsetWidth;
+      const left = rect.right + width + 22 < window.innerWidth ? rect.right + 12 : rect.left - width - 12;
+      const fits = window.innerWidth >= 960 && left >= 12 && rect.top >= 0 && rect.bottom <= window.innerHeight;
+      element.classList.toggle('member-anchored', fits);
+      if (fits) {
+        element.style.setProperty('--profile-x', left + 'px');
+        element.style.setProperty('--profile-y', Math.max(16, Math.min(rect.top - 48, window.innerHeight - 680)) + 'px');
+      }
+    };
+    position();
+    if (anchor) window.addEventListener('resize', position);
+    return () => {
+      window.removeEventListener('resize', position);
+      element.close();
+      if (previous?.isConnected) previous.focus({ preventScroll: true });
+    };
+  }, [anchor]);
 
   return (
-    <dialog ref={dialog} aria-labelledby={headingId} onCancel={event => { event.preventDefault(); if (!busy) close(); }}>
+    <dialog ref={dialog} className={anchor ? 'member-dialog' : undefined} aria-labelledby={headingId}
+      onClick={event => {
+        if (!anchor || event.target !== event.currentTarget) return;
+        const box = event.currentTarget.getBoundingClientRect();
+        if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) close();
+      }} onCancel={event => { event.preventDefault(); if (!busy) close(); }}>
       <div className="dialog-title">
         <h2 id={headingId}>{title}</h2>
         <button className="icon-button" aria-label="Close" disabled={busy} onClick={close}><X size={20} /></button>
@@ -341,12 +365,12 @@ function Author({ entry, onMember }) {
   return (
     <div className="author">
       <button type="button" className="author-avatar-button" disabled={!onMember || !entry.author_id}
-        onClick={() => onMember(entry.author_id)} aria-label={`View ${name}'s profile`}>
+        aria-haspopup="dialog" onClick={event => onMember(entry.author_id, event.currentTarget)} aria-label={`View ${name}'s profile`}>
         <Avatar name={name} userId={entry.author_id} path={entry.profile?.avatar_path} />
       </button>
       <div>
         <button type="button" className="author-name-button" disabled={!onMember || !entry.author_id}
-          onClick={() => onMember(entry.author_id)}><strong>{name}</strong></button>
+          aria-haspopup="dialog" onClick={event => onMember(entry.author_id, event.currentTarget)}><strong>{name}</strong></button>
         <AmbassadorBadge appointment={entry.profile?.ambassadors} /><StudentBadge verification={entry.profile?.student_verifications} />
         <MemberBadges badges={entry.badges} achievementsOnly />
         <small>
@@ -535,7 +559,8 @@ function Post({ post, refresh, update, onRoom, campus, studyGroup, initiallyExpa
       <PostImages images={post.post_images} />
       {post.poll && <PostPoll postId={post.id} poll={post.poll} onUpdate={updatePoll} />}
       <div className="post-actions">
-        <button className={post.liked ? 'liked' : ''} aria-pressed={post.liked} aria-label={post.liked ? 'Remove like' : 'Like post'} disabled={pending} onClick={() => {
+        <button className={post.liked ? 'liked' : ''} aria-pressed={post.liked} aria-label={post.liked ? 'Remove like' : post.author_id === actions.userId ? 'Likes on your post' : 'Like post'}
+          disabled={pending || (!post.liked && post.author_id === actions.userId)} onClick={() => {
           if (!actions.profile) return actions.requireProfile();
           run(async () => {
             await setReaction(post, actions.userId);
@@ -762,13 +787,15 @@ function App() {
   const closeMenu = useRef(null);
   const settingsButton = useRef(null);
   const [modal, setModal] = useState(null);
-  const [memberPreview, setMemberPreview] = useState(null);
+  const [preview, setPreview] = useState(null);
   const [notice, setNotice] = useState('');
   const [revision, setRevision] = useState(0);
   const [admin, setAdmin] = useState(null);
   const [roleError, setRoleError] = useState(false);
   const [roleRetry, setRoleRetry] = useState(0);
   const userId = sessionUser?.id;
+  const memberPreview = preview?.viewer === userId ? preview?.id : null;
+  useEffect(() => { setPreview(null); }, [userId, route]);
   const registration = registrationState?.userId === userId ? registrationState?.status : null;
   const member = Boolean(userId && registration?.complete);
   const needsOnboarding = registration?.required && !registration.complete;
@@ -995,8 +1022,10 @@ function App() {
     setNotice('');
   }
 
-  const actions = { profile: member ? profile : null, userId, requireProfile, onReport: setModal,
-    openMember: id => canMessage && setMemberPreview(id) };
+  function openMember(id, anchor, onChanged) {
+    if (canMessage && id) setPreview({ id, anchor, onChanged, viewer: userId });
+  }
+  const actions = { profile: member ? profile : null, userId, requireProfile, onReport: setModal, openMember };
   const accountName = needsOnboarding ? 'Finish registration' : profile?.name || (userId ? 'Set up profile' : 'Sign in');
 
   return (
@@ -1059,7 +1088,7 @@ function App() {
                 <GlobePage key={userId || 'guest'} eligible={canMessage} loading={profileLoading} selectedCode={countryCode} selectedCityId={cityId} selectedSchoolName={schoolName} onSelect={changeGlobePlace} signIn={requireProfile} openMembers={code => navigate(null, 'members', null, null, code)} openCampus={openCampus} editProfile={() => navigate(null, 'members', null, null, null, { editProfile: true })} />
               </Suspense>
             ) : view === 'campus' ? (
-              <CampusPage key={`${userId}:${institutionId}:${registration?.institution?.id}`} institutionId={institutionId}
+              <CampusPage openMember={openMember} key={`${userId}:${institutionId}:${registration?.institution?.id}`} institutionId={institutionId}
                 eligible={canMessage} signIn={requireProfile} editProfile={requireProfile} onOpen={openCampus} onBack={() => openCampus(null)}
                 onGlobe={item => canMessage ? navigate(null, 'globe', null, null, item.country_code,
                   { cityId: item.globe_city_id, schoolName: item.id }) : requireProfile()}
@@ -1092,8 +1121,8 @@ function App() {
                 onReport={setModal} onInvite={() => setModal('invite')} openPrivacy={() => openSettings('privacy')} startRecommended={showRecommendations} clearRecommendations={() => clearRouteParams(['show'])}
                 campus={registration?.institution} profileLocationKey={JSON.stringify([profile?.country, profile?.school, registration?.institution])}
                 clearCountry={() => clearRouteParams(['country', 'city', 'school'])} clearProfileEdit={() => clearRouteParams(['edit'])}
-                openConversation={id => navigate(null, 'messages', id)} openMember={id => canMessage && setMemberPreview(id)} />
-            ) : view === 'verification' ? <StudentVerification key={`${userId}:${profile?.school}`} userId={userId} eligible={canMessage} signIn={requireProfile} editProfile={requireProfile} /> : view === 'messages' ? <MessagesPage key={userId || 'guest'} userId={userId} eligible={canMessage} inbox={inbox} conversationId={conversationId} openConversation={id => navigate(null, 'messages', id)} signIn={requireProfile} openPrivacy={() => openSettings('privacy')} openMember={id => canMessage && setMemberPreview(id)} /> : view === 'ambassadors' ? <AmbassadorDirectory member={member} signIn={requireProfile} /> : <AdminPanel userId={userId} member={member} admin={admin} roleError={roleError} refreshRole={() => setRoleRetry(v => v + 1)} signIn={requireProfile} onChanged={() => setProfileRetry(v => v + 1)} openCampus={openCampus} />}
+                openConversation={id => navigate(null, 'messages', id)} openMember={openMember} />
+            ) : view === 'verification' ? <StudentVerification key={`${userId}:${profile?.school}`} userId={userId} eligible={canMessage} signIn={requireProfile} editProfile={requireProfile} /> : view === 'messages' ? <MessagesPage key={userId || 'guest'} userId={userId} eligible={canMessage} inbox={inbox} conversationId={conversationId} openConversation={id => navigate(null, 'messages', id)} signIn={requireProfile} openPrivacy={() => openSettings('privacy')} openMember={openMember} /> : view === 'ambassadors' ? <AmbassadorDirectory member={member} signIn={requireProfile} /> : <AdminPanel userId={userId} member={member} admin={admin} roleError={roleError} refreshRole={() => setRoleRetry(v => v + 1)} signIn={requireProfile} onChanged={() => setProfileRetry(v => v + 1)} openCampus={openCampus} />}
           </> : <>
           {!room ? <section className="welcome">
             <div className="welcome-copy"><span className="welcome-eyebrow">Different schools. A shared room.</span><h1>Welcome to<br /><em>Interoom.</em></h1><p>A place to talk about school, moving abroad, and the things your friends back home might not get.</p><div className="welcome-note"><button className="text-button" onClick={() => navigate('general', 'chat')}>Say hello in General <ArrowRight size={15} /></button><button className="text-button welcome-globe-link" onPointerEnter={prepareGlobe} onFocus={prepareGlobe} onClick={() => navigate(null, 'globe')}>Explore the Student Globe <ArrowUpRight size={15} /></button></div></div>
@@ -1156,8 +1185,9 @@ function App() {
           navigate(post.room_id, 'posts', null, post.id);
           setRevision(value => value + 1);
         }} />}
-      {memberPreview && canMessage && <Modal title="Member profile" close={() => setMemberPreview(null)}>
-        <MemberMiniProfile memberId={memberPreview} />
+      {memberPreview && canMessage && <Modal title="Member profile" anchor={preview.anchor} close={() => setPreview(null)}>
+        <MemberMiniProfile memberId={memberPreview} key={memberPreview} onChanged={preview.onChanged}
+          openConversation={id => { setPreview(null); navigate(null, 'messages', id); }} />
       </Modal>}
       {modal?.kind && <Modal title={modal.kind === 'user' ? 'Report member' : modal.kind === 'study_group' ? 'Report study group' : `Report ${modal.kind}`} close={() => setModal(null)}>
         <ReportForm report={modal} onSent={() => { setModal(null); setNotice('Report sent.'); }} />

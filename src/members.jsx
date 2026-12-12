@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Check, Globe2, MessageCircle, Search, UserPlus, Users, X } from 'lucide-react';
+import { Check, Globe2, Search, UserPlus, Users, X } from 'lucide-react';
 import { supabase } from './community';
+import { MemberActions } from './member-actions';
 import { messagingApi } from './messaging';
 import { createMembersApi, memberError } from './members-api';
 import { Avatar, AvatarEditor } from './avatar';
@@ -177,9 +178,9 @@ export function MembersPage({
       {section !== 'discover' && <button className="text-button" onClick={() => changeSection('discover')}>Discover members</button>}
     </div>}
     <div className="member-grid">{visible?.items?.map(person => <article className="member-card" key={person.id}>
-      <header><button type="button" className="member-avatar-button" onClick={() => openMember?.(person.id)} aria-label={`View ${person.name}'s profile`}>
+      <header><button type="button" className="member-avatar-button" aria-haspopup="dialog" onClick={event => openMember?.(person.id, event.currentTarget, refresh)} aria-label={`View ${person.name}'s profile`}>
         <Avatar name={person.name} userId={person.id} path={person.avatar_path} className="dm-avatar" /></button>
-        <div><h2><button className="member-name-button" type="button" onClick={() => openMember?.(person.id)}>{person.name}</button></h2>{person.username && <small>@{person.username}</small>}</div>{person.relationship === 'friends' && <span className="member-friend-label"><Check size={14} /> Friends</span>}</header>
+        <div><h2><button className="member-name-button" type="button" aria-haspopup="dialog" onClick={event => openMember?.(person.id, event.currentTarget, refresh)}>{person.name}</button></h2>{person.username && <small>@{person.username}</small>}</div>{person.relationship === 'friends' && <span className="member-friend-label"><Check size={14} /> Friends</span>}</header>
       {(person.country) && <p className="member-location"><Globe2 size={14} aria-hidden="true" />{person.country}</p>}
       <StudentBadge verification={person.verified_school || null} />
       <MemberBadges badges={visible.badges?.[person.id]} skipVerified={Boolean(person.verified_school)} />
@@ -190,11 +191,10 @@ export function MembersPage({
         {person.reasons.map(reason => <li key={reason}>{reason}</li>)}
       </ul>}
       <div className="member-card-actions">
-        {openMember && <button className="text-button" type="button" onClick={() => openMember(person.id)}>View profile</button>}
-        {person.relationship === 'none' && person.allow_requests && <button className="primary" disabled={pending} onClick={() => act(() => api.act(person.id, 'request'))}><UserPlus size={15} /> Add friend</button>}
-        {person.relationship === 'incoming' && <><button className="primary" disabled={pending} onClick={() => act(() => api.act(person.id, 'accept'))}><Check size={15} /> Accept request</button><button className="text-button" disabled={pending} onClick={() => act(() => api.act(person.id, 'decline'))}>Decline</button></>}
-        {person.relationship === 'outgoing' && <><span className="member-pending">Request sent</span><button className="text-button" disabled={pending} onClick={() => act(() => api.act(person.id, 'cancel'))}>Cancel request</button></>}
-        {person.can_message && <button className="account" disabled={pending} onClick={() => act(async () => openConversation(await messageApi.start(person.id)))}><MessageCircle size={15} /> Message</button>}
+        {openMember && <button className="text-button" type="button" aria-haspopup="dialog" onClick={event => openMember(person.id, event.currentTarget, refresh)}>View profile</button>}
+        <MemberActions person={person} pending={pending}
+          onFriend={value => act(() => api.act(person.id, value))}
+          onMessage={() => act(async () => openConversation(await messageApi.start(person.id)))} />
         {onReport && <button className="text-button" type="button" aria-label={`Report ${person.name}`} onClick={() => onReport({ kind: 'user', id: person.id })}>Report member</button>}
         {person.relationship === 'friends' && <button className="text-button member-remove" disabled={pending} onClick={() => act(() => api.act(person.id, 'remove'))}>Remove friend</button>}
       </div>

@@ -26,3 +26,41 @@
 .author-name-button strong { text-decoration-thickness: 1px; }
 .author-avatar-button:hover, .author-name-button:hover { color: var(--accent); }
 .member-mini-open { font-size: 12px; align-self: start; margin: 0 0 10px; }
+
+body:has(.member-dialog[open]) { overflow: hidden; }
+dialog.member-dialog {
+  width: min(440px, 95vw);
+  padding: 0 24px 20px;
+  max-height: min(90dvh, 750px);
+  overscroll-behavior: contain;
+  border-top: 4px solid var(--accent);
+}
+.member-dialog.member-anchored {
+  inset: var(--profile-y) auto auto var(--profile-x);
+  margin: 0;
+  max-height: calc(100dvh - var(--profile-y) - 16px);
+}
+.member-dialog::backdrop { background: color-mix(in srgb, var(--overlay) 75%, transparent); }
+.member-dialog .dialog-title {
+  position: sticky; top: 0; z-index: 2; background: var(--paper);
+  align-items: center; padding-block: 9px; margin: 0 0 8px;
+}
+.member-dialog .dialog-title h2 { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .12em; color: var(--muted); }
+.member-dialog .dialog-title button { width: 40px; height: 40px; margin: 0 -10px 0 0; justify-content: center; }
+.member-mini-status { min-height: min(370px, 50dvh); color: var(--muted); padding-top: 12px; }
+.member-mini-placeholder { width: 64px; height: 64px; background: var(--sage); border-radius: 50%; margin-bottom: 15px; }
+.member-mini { gap: 13px; }
+.member-mini .member-badges { margin: 0; }
+.member-mini-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; }
+.member-mini-actions:empty { display: none; }
+.member-mini-actions .member-friend-label { margin: 0; font-size: 14px; }
+.member-mini-actions button { min-height: 40px; font-size: 13px; }
+.member-mini-posts h4 { font: 600 20px/1.2 var(--font-display); margin-bottom: 5px; }
+.member-mini-posts a strong, .member-mini-bio { font-size: 15px; }
+@media (max-width: 650px) {
+  dialog.member-dialog {
+    margin: auto 0 0; padding: 0 18px max(18px, env(safe-area-inset-bottom));
+    width: 100%; max-width: none; max-height: 87dvh; border-radius: 14px 14px 0 0;
+  }
+  .member-mini-actions button { min-height: 44px; }
+}

@@ -26,7 +26,7 @@ function CampusResults({ resource, page, setPage, empty, label, children }) {
   </>;
 }
 
-function CampusMembers({ room }) {
+function CampusMembers({ room, openMember }) {
   const [page, setPage] = useState(0);
   const load = useCallback(() => campusApi.members(room, page), [room, page]);
   const resource = useResource(load);
@@ -34,8 +34,9 @@ function CampusMembers({ room }) {
     <h2>Members</h2>
     <CampusResults resource={resource} page={page} setPage={setPage} label="Campus member pages" empty="The member directory is unavailable here.">
       {person => <article className="trust-card campus-member" key={person.id}>
-        <Avatar userId={person.id} name={person.name} path={person.avatar_path} />
-        <div><strong>{person.name}</strong>{person.username && <small>@{person.username}</small>}</div>
+        <button className="member-avatar-button" aria-label={`View ${person.name}'s profile`} aria-haspopup="dialog"
+          onClick={event => openMember(person.id, event.currentTarget)}><Avatar userId={person.id} name={person.name} path={person.avatar_path} /></button>
+        <div><button className="member-name-button" aria-haspopup="dialog" onClick={event => openMember(person.id, event.currentTarget)}><strong>{person.name}</strong></button>{person.username && <small>@{person.username}</small>}</div>
       </article>}
     </CampusResults>
   </section>;
@@ -105,7 +106,7 @@ const accessMessages = {
   revoked: 'Your access was revoked. A school moderator can review it again.',
 };
 
-function CampusCommunity({ campus, refresh, onBack, editProfile, renderDiscussion, userId, admin, notice }) {
+function CampusCommunity({ campus, openMember, refresh, onBack, editProfile, renderDiscussion, userId, admin, notice }) {
   const [tab, setTab] = useState('discussions');
   const [feedVersion, setFeedVersion] = useState(0);
   const { run, pending, error } = useAction();
@@ -142,7 +143,7 @@ function CampusCommunity({ campus, refresh, onBack, editProfile, renderDiscussio
       {tabs.map(([key, label]) => <button key={key} aria-pressed={visibleTab === key} onClick={() => setTab(key)}>{label}</button>)}
     </nav>}
     {joined && visibleTab === 'discussions' && renderDiscussion(campus, feedVersion)}
-    {joined && visibleTab === 'members' && <CampusMembers room={room} />}
+    {joined && visibleTab === 'members' && <CampusMembers room={room} openMember={openMember} />}
     {canManage && ['applications', 'reports'].includes(visibleTab) && <CampusModeration key={visibleTab} room={room} userId={userId} admin={admin}
       reports={visibleTab === 'reports'} onChange={() => setFeedVersion(value => value + 1)} />}
   </section>;
