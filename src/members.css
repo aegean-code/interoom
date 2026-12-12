@@ -63,3 +63,26 @@
 .profile-topics dt { color:var(--muted); font-size:11px; font-weight:600; margin-bottom:3px; }
 .profile-topics dd { margin:0; }
 .profile-topics .member-tags { margin:0; }
+
+
+/* Earned community reputation — compact, quiet, and separate from verified badges. */
+.reputation-stats {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 7px 13px;
+  padding: 11px 0; font-size: 12px; color: var(--muted);
+  border-top: 1px solid var(--line); border-bottom: 1px solid var(--line);
+}
+.reputation-stats > span:not(.reputation-tier) { white-space: nowrap; }
+.reputation-stats strong { color: var(--ink); font-variant-numeric: tabular-nums; }
+.reputation-tier {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 3px 8px; border: 1px solid var(--accent-line);
+  border-radius: 3px; color: var(--accent); font-size: 11px; font-weight: 700;
+}
+.reputation-silver { color: var(--ink-soft); border-color: var(--control-line); }
+.reputation-gold { color: var(--warning); border-color: var(--control-line); }
+.reputation-platinum { color: var(--ink); border-color: var(--control-line); }
+.reputation-explanation { flex-basis: 100%; line-height: 1.6; color: var(--muted); }
+.member-card .reputation-stats { margin: 0 0 14px; padding-block: 8px; }
+@media (max-width: 700px) {
+  .reputation-stats { gap: 7px 10px; }
+}
