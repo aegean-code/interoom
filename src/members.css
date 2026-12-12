@@ -86,3 +86,10 @@
 @media (max-width: 700px) {
   .reputation-stats { gap: 7px 10px; }
 }
+
+.member-avatar-button, .member-name-button {
+  color: inherit; background: transparent; border: 0; padding: 0; text-align: left;
+}
+.member-avatar-button { display: grid; place-items: center; flex: none; border-radius: 50%; }
+.member-name-button { font-weight: inherit; font-size: inherit; line-height: inherit; overflow-wrap: anywhere; }
+.member-avatar-button:hover, .member-name-button:hover { color: var(--accent); }
