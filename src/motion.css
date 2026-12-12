@@ -33,11 +33,11 @@
   .view-switch button:enabled:hover { background: var(--sage); color: var(--ink); }
   :is(input, textarea, select):enabled:hover { border-color: var(--ink-soft); }
 }
-.globe-visual-link { transition: scale var(--motion-page) var(--ease-out); }
-.globe-visual-link:is(:hover, :focus-visible) { scale: 1.035; }
-.globe-visual-link:active { scale: .985; transition-duration: var(--motion-press); }
+.globe-illustration { transition: scale var(--motion-page) var(--ease-out); }
+.globe-visual-link:is(:hover, :focus-visible) + .globe-illustration { scale: 1.035; }
+.globe-visual-link:active + .globe-illustration { scale: .985; transition-duration: var(--motion-press); }
 .globe-star { transition: rotate var(--motion-page) var(--ease-out); }
-.globe-visual-link:is(:hover, :focus-visible) .globe-star { rotate: 28deg; }
+.globe-visual-link:is(:hover, :focus-visible) + .globe-illustration .globe-star { rotate: 28deg; }
 
 .welcome-copy > *, .globe-art, .welcome + .below > :is(.main-column, .room-guide),
 .content > :is(section:not(.welcome), .page-intro), .settings-panel, .institution-directory {

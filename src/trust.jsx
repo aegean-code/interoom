@@ -1,12 +1,13 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { BadgeCheck, Flag, GraduationCap, ShieldCheck } from 'lucide-react';
 import { supabase } from './community';
 import { AmbassadorAdmin } from './ambassadors';
-import { AdminAnalytics } from './analytics';
 import { createTrustApi, schoolWebsite, trustError } from './trust-api';
-import { CampusAdmin } from './campus-admin';
 import { ReplyReportImages } from './post-images';
 import './trust.css';
+
+const AdminAnalytics = lazy(() => import('./analytics').then(module => ({ default: module.AdminAnalytics })));
+const CampusAdmin = lazy(() => import('./campus-admin').then(module => ({ default: module.CampusAdmin })));
 
 export const trustApi = createTrustApi(supabase);
 export function StudentBadge({ verification }) {
@@ -240,8 +241,10 @@ export function AdminPanel(props) {
     ['campuses', 'Institution locations'], ['analytics', 'Analytics'],
   ].map(([value, label]) => <button key={value} aria-pressed={tab === value} onClick={() => setTab(value)}>{label}</button>)}</nav>
     {tab === 'users' && <AmbassadorAdmin {...props} />}
-    {tab === 'campuses' && <CampusAdmin key={props.userId} openCampus={props.openCampus} />}
-    {tab === 'analytics' && <AdminAnalytics key={props.userId} />}
+    <Suspense fallback={<p className="state" role="status">Loading admin tools…</p>}>
+      {tab === 'campuses' && <CampusAdmin key={props.userId} openCampus={props.openCampus} />}
+      {tab === 'analytics' && <AdminAnalytics key={props.userId} />}
+    </Suspense>
     {['verification', 'report'].includes(tab) && <TrustAdmin key={`${tab}:${props.userId}`} kind={tab} userId={props.userId} />}
   </>;
 }

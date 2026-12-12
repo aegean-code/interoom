@@ -515,13 +515,14 @@ dialog::backdrop { background: var(--overlay); }
 .content { max-width: 1190px; }
 .settings-panel { border-radius: 3px; }
 .sidebar nav button svg, .topbar-actions svg { stroke-width: 1.8; }
+.globe-target { position: relative; }
 .globe-visual-link {
-  display: block; width: 220px; height: 220px; padding: 0; margin: 0;
+  position: absolute; inset: 0; z-index: 1; display: block; width: 220px; height: 220px; padding: 0; margin: 0;
   background: transparent; border: 0; border-radius: 50%; color: inherit;
   cursor: pointer;
 }
 .globe-visual-link:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
-.globe-visual-link .globe-illustration { pointer-events: none; }
+.globe-target .globe-illustration { pointer-events: none; }
 @media (max-width: 650px) {
   .globe-visual-link { width: 100px; height: 100px; overflow: visible; }
 }

@@ -6,7 +6,7 @@ import { useAction, useResource } from './async-ui';
 import { supabase } from './community';
 import { MemberActions } from './member-actions';
 import { memberError } from './members-api';
-import { membersApi } from './members';
+import { membersApi } from './members-client';
 import { messagingApi } from './messaging';
 import { messagingError } from './messaging-api';
 import { ReputationStats } from './reputation.jsx';

@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowRight, ChevronRight, Globe2, GraduationCap, MapPin, Search, X } from 'lucide-react';
 import { GlobeMap } from './globe-map';
-import { membersApi } from './members';
+import { membersApi } from './members-client';
 import { campusApi } from './campus-api';
 import { InstitutionFinder } from './institution-directory';
 import { countryFlagUrl } from './country-flags';

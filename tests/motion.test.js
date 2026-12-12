@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
-import { motionAllowed } from '../src/motion.js';
+import { milliseconds, motionAllowed } from '../src/motion.js';
 
 test('motion stops for either preference and while the document is hidden', t => {
   const media = { matches: false };
@@ -34,4 +34,11 @@ test('the initial preference is applied before mounting and changes notify the g
   document.hidden = true;
   document.dispatchEvent(new Event('visibilitychange'));
   assert.equal(root['data-page-hidden'], true);
+});
+
+test('Globe duration survives the optimized CSS build', () => {
+  assert.equal(milliseconds(' 760ms ', 1), 760);
+  assert.equal(milliseconds(' .76s', 1), 760);
+  assert.equal(milliseconds('0s', 760), 0);
+  assert.equal(milliseconds('', 760), 760);
 });

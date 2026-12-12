@@ -1,5 +1,11 @@
 import { useEffect, useState } from 'react';
 
+// A CSS minifier can turn 760ms into .76s without changing its meaning.
+export function milliseconds(value, fallback) {
+  const match = /^(\d*\.?\d+)(ms|s)$/.exec(value.trim());
+  return match ? Number(match[1]) * (match[2] === 's' ? 1000 : 1) : fallback;
+}
+
 export function motionAllowed() {
   return !document.hidden && document.documentElement.dataset.motion !== 'reduce'
     && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;

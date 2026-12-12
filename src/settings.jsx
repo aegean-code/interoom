@@ -4,11 +4,10 @@ import { Status, useAction, useResource } from './async-ui';
 import { authErrorMessage, emailRequests, sendAuthEmail } from './auth';
 import { supabase } from './community';
 import { GlobeProfile } from './globe-profile';
-import { membersApi } from './members';
+import { membersApi } from './members-client';
 import { MessagingSettings, messagingApi } from './messaging';
 import { notificationsApi } from './notifications';
 import { roomUrl } from './routing';
-import './settings.css';
 
 const sections = [
   ['appearance', 'Appearance'], ['notifications', 'Notifications'], ['privacy', 'Privacy'],

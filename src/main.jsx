@@ -27,13 +27,13 @@ import { MessagesPage, UnreadBadge, useMessaging } from './messaging';
 import { NotificationBell, useNotifications, useRoomReadMarker } from './notifications';
 import { clearInvitation, invitationCode, readInvitation } from './invitations';
 import { InvitationDashboard } from './invitations.jsx';
-import { MembersPage } from './members';
+import './members.css';
 import { Avatar, AvatarEditor, AvatarProvider } from './avatar';
 import { MemberMiniProfile } from './member-mini-profile';
 import { AdminPanel, StudentBadge, StudentVerification } from './trust';
 import { RegistrationFields, registrationFields, validateRegistration } from './registration';
 import { HelpLinks, HelpPage, isHelpView } from './safety';
-import { SettingsPage } from './settings';
+import './settings.css';
 import { useMotionVisible } from './motion';
 import './fonts.css';
 import './style.css';
@@ -41,6 +41,8 @@ import './motion.css';
 
 const loadGlobe = () => import('./student-globe');
 const GlobePage = lazy(loadGlobe);
+const SettingsPage = lazy(() => import('./settings').then(module => ({ default: module.SettingsPage })));
+const MembersPage = lazy(() => import('./members').then(module => ({ default: module.MembersPage })));
 function prepareGlobe() {
   if (!navigator.connection?.saveData) loadGlobe().catch(() => {});
 }
@@ -54,9 +56,10 @@ function OrbitalGlobe({ onExplore }) {
   const art = useRef(null);
   const visible = useMotionVisible(art);
   return <div ref={art} className={`globe-art ${paused || !visible ? 'globe-paused' : ''}`}>
-    <button type="button" className="globe-visual-link" onPointerEnter={prepareGlobe} onFocus={prepareGlobe} onClick={onExplore} aria-label="Explore the Student Globe" title="Explore the Student Globe">
+    <div className="globe-target">
+      <button type="button" className="globe-visual-link" onPointerEnter={prepareGlobe} onFocus={prepareGlobe} onClick={onExplore} aria-label="Explore the Student Globe" title="Explore the Student Globe" />
       <div className="globe-illustration" aria-hidden="true">
-      <svg role="img" aria-hidden="true" className="globe-orbit" viewBox="0 0 220 220">
+      <svg className="globe-orbit" viewBox="0 0 220 220">
         <defs><path id="globe-type-path" d="M 110,110 m -98,0 a 98,98 0 1,1 196,0 a 98,98 0 1,1 -196,0" /></defs>
         <text><textPath href="#globe-type-path" textLength="615">INTEROOM · AROUND THE WORLD · INTEROOM · AROUND THE WORLD · </textPath></text>
       </svg>
@@ -66,7 +69,7 @@ function OrbitalGlobe({ onExplore }) {
       </div></div>
       <svg className="globe-star" viewBox="0 0 32 32"><path d="M16 2v28M2 16h28M6 6l20 20M6 26L26 6" fill="none" stroke="currentColor" strokeWidth="2" /></svg>
       </div>
-    </button>
+    </div>
     <button className="globe-toggle" aria-label={paused ? 'Play motion on globe' : 'Pause motion on globe'} onClick={() => setPaused(value => !value)}>
       {paused ? <Play size={11} /> : <Pause size={11} />} {paused ? 'Play motion' : 'Pause motion'}
     </button>
@@ -565,7 +568,7 @@ function Post({ post, refresh, update, onRoom, campus, studyGroup, initiallyExpa
       <PostImages images={post.post_images} />
       {post.poll && <PostPoll postId={post.id} poll={post.poll} onUpdate={updatePoll} />}
       <div className="post-actions">
-        <button className={post.liked && likedHere ? 'like-confirmed' : ''} onAnimationEnd={() => setLikedHere(false)} aria-pressed={post.liked} aria-label={post.liked ? 'Remove like' : post.author_id === actions.userId ? 'Likes on your post' : 'Like post'}
+        <button className={post.liked && likedHere ? 'like-confirmed' : ''} onAnimationEnd={() => setLikedHere(false)} aria-pressed={post.liked} aria-label={`${post.liked ? 'Remove like' : post.author_id === actions.userId ? 'Likes on your post' : 'Like post'} · ${post.reactionCount || 0} likes`}
           disabled={pending || (!post.liked && post.author_id === actions.userId)} onClick={() => {
           if (!actions.profile) return actions.requireProfile();
           run(async () => {
@@ -1085,10 +1088,12 @@ function App() {
 
         <main id="main-content" className="content" tabIndex={-1}>
           {notice && view === 'members' && <p className="demo-note" role="status">{notice}</p>}
-          {view === 'settings' ? <SettingsPage section={settingsSection} select={openSettings} close={closeSettings}
+          {view === 'settings' ? <Suspense fallback={<p className="state" role="status">Opening settings…</p>}>
+            <SettingsPage section={settingsSection} select={openSettings} close={closeSettings}
             user={sessionUser} eligible={canMessage} signIn={requireProfile} editProfile={requireProfile} signOut={signOut}
             editDetails={canMessage ? () => navigate(null, 'members', null, null, null, { editDetails: true }) : undefined}
             campus={registration?.institution} onCampusChange={updateCampusSharing} inbox={inbox} />
+          </Suspense>
           : helpView ? <HelpPage view={view} /> : userId && !member ? <section className="signin-state">
             {profileError ? <><h2>Couldn’t load your profile</h2><button className="text-button" onClick={requireProfile}>Try again</button></>
               : needsOnboarding ? <><h2>Finish registration</h2><p>Choose your school or university and country to join the community.</p><button className="primary" onClick={requireProfile}>Finish registration</button></>
@@ -1127,12 +1132,14 @@ function App() {
                 onSkip={() => navigate(null)} />
             ) : <section className="signin-state"><h1>Getting started</h1><button className="primary" onClick={requireProfile}>Sign in or complete profile</button></section>
             : view === 'members' ? (
+              <Suspense fallback={<p className="state" role="status">Opening member directory…</p>}>
               <MembersPage key={userId || 'guest'} userId={userId} eligible={canMessage} signIn={requireProfile}
                 countryCode={countryCode} startEditing={editProfile} editDetails={editDetails}
                 onReport={setModal} onInvite={() => setModal('invite')} openPrivacy={() => openSettings('privacy')} startRecommended={showRecommendations} clearRecommendations={() => clearRouteParams(['show'])}
                 campus={registration?.institution} profileLocationKey={JSON.stringify([profile?.country, profile?.school, registration?.institution])}
                 clearCountry={() => clearRouteParams(['country', 'city', 'school'])} clearProfileEdit={() => clearRouteParams(['edit'])}
                 openConversation={id => navigate(null, 'messages', id)} openMember={openMember} />
+              </Suspense>
             ) : view === 'verification' ? <StudentVerification key={`${userId}:${profile?.school}`} userId={userId} eligible={canMessage} signIn={requireProfile} editProfile={requireProfile} /> : view === 'messages' ? <MessagesPage key={userId || 'guest'} userId={userId} eligible={canMessage} inbox={inbox} conversationId={conversationId} openConversation={id => navigate(null, 'messages', id)} signIn={requireProfile} openPrivacy={() => openSettings('privacy')} openMember={openMember} /> : view === 'ambassadors' ? <AmbassadorDirectory member={member} signIn={requireProfile} /> : <AdminPanel userId={userId} member={member} admin={admin} roleError={roleError} refreshRole={() => setRoleRetry(v => v + 1)} signIn={requireProfile} onChanged={() => setProfileRetry(v => v + 1)} openCampus={openCampus} />}
           </> : <>
           {!room ? <section className="welcome">

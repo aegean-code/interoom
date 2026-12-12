@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, Globe2, Search, UserPlus, Users, X } from 'lucide-react';
-import { supabase } from './community';
+import { membersApi } from './members-client';
 import { MemberActions } from './member-actions';
 import { messagingApi } from './messaging';
-import { createMembersApi, memberError } from './members-api';
+import { memberError } from './members-api';
 import { Avatar, AvatarEditor } from './avatar';
 import { GlobeProfile } from './globe-profile';
 import './members.css';
@@ -11,7 +11,6 @@ import { StudentBadge } from './trust';
 import { MemberBadges, ProfileBadges } from './badges';
 import { ReputationStats } from './reputation.jsx';
 
-export const membersApi = createMembersApi(supabase);
 const tabs = [['discover', 'Discover'], ['recommended', 'For you'], ['friends', 'Friends'], ['requests', 'Requests']];
 const matchFilters = [
   ['all', 'Any match'], ['interests', 'Interests'], ['languages', 'Languages'], ['subjects', 'Academic subjects'],
