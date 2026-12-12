@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from
 import { ArrowLeft, Check, CheckCheck, Flag, MessageCircle, Plus, Search, Send, Settings, Shield, Trash2, X } from 'lucide-react';
 import { supabase } from './community';
 import { createMessagingApi, mergeMessages, messagingError } from './messaging-api';
+import { useConfirmation } from './async-ui';
 import { Avatar } from './avatar';
 import './messaging.css';
 
@@ -147,6 +148,7 @@ function Conversation({ conversationId, person: inboxPerson, userId, api, inbox,
   const [error, setError] = useState('');
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
+  const [sent, confirmSent] = useConfirmation();
   const [nearBottom, setNearBottom] = useState(true);
   const [blockConfirm, setBlockConfirm] = useState(false);
   const [blockPending, setBlockPending] = useState(false);
@@ -166,9 +168,21 @@ function Conversation({ conversationId, person: inboxPerson, userId, api, inbox,
       setError(''); setLoading(false);
     } catch (e) { if (version === request.current) { setError(messagingError(e)); setLoading(false); } }
   }, [api, conversationId]);
-  useEffect(() => { if (!inboxPerson) refresh(); }, [inbox.items, inboxPerson, refresh]);
+  // The initial effect already fetches the thread. Only recover on a new
+  // inbox snapshot when the conversation isn't on the current page.
+  const previousInbox = useRef(inbox.items);
+  useEffect(() => {
+    if (!inboxPerson && previousInbox.current !== inbox.items) refresh();
+    previousInbox.current = inbox.items;
+  }, [inbox.items, inboxPerson, refresh]);
   // Recover all rows when several Realtime events arrive in a single render.
-  useEffect(() => { if (inboxPerson?.last_message) refresh(); }, [inboxPerson?.last_message?.id, inboxPerson?.last_message?.deleted_at, refresh]);
+  const latestInbox = inboxPerson?.last_message;
+  const priorMessage = useRef(latestInbox);
+  useEffect(() => {
+    if (latestInbox && (priorMessage.current?.id !== latestInbox.id ||
+      priorMessage.current?.deleted_at !== latestInbox.deleted_at)) refresh();
+    priorMessage.current = latestInbox;
+  }, [latestInbox, refresh]);
   useEffect(() => {
     refresh();
     const resume = () => { const active = !document.hidden && document.hasFocus(); setVisible(active); if (active) refresh(); };
@@ -205,7 +219,13 @@ function Conversation({ conversationId, person: inboxPerson, userId, api, inbox,
     if (!nonce.current || nonce.current.body !== body) nonce.current = { body, id: crypto.randomUUID() };
     try {
       const row = await api.send(conversationId, body, nonce.current.id);
-      forceScroll.current = true; setNearBottom(true); setMessages(old => mergeMessages(old, [row])); setDraft(''); nonce.current = null; await inbox.refresh();
+      forceScroll.current = true;
+      setNearBottom(true);
+      setMessages(old => mergeMessages(old, [row]));
+      confirmSent('Message sent', row.id);
+      setDraft('');
+      nonce.current = null;
+      inbox.refresh();
     } catch (e) { setError(messagingError(e)); } finally { busy.current = false; setSending(false); }
   }
   async function toggleBlock() {
@@ -225,7 +245,7 @@ function Conversation({ conversationId, person: inboxPerson, userId, api, inbox,
       {hasOlder && <button className="text-button dm-load-older" disabled={olderPending} onClick={older}>{olderPending ? 'Loading…' : 'Load earlier messages'}</button>}
       {loading && <p className="state" role="status">Loading your conversation…</p>}
       {!loading && !messages.length && !error && <div className="dm-empty"><MessageCircle size={28} /><h3>Start with a hello.</h3><p>This conversation is just between the two of you.</p></div>}
-      {messages.map(message => <article key={message.id} className={`dm-message ${message.sender_id === userId ? 'dm-own' : ''}`}>
+      {messages.map(message => <article key={message.id} data-sent={sent?.id === message.id || undefined} className={`dm-message ${message.sender_id === userId ? 'dm-own' : ''}`}>
         <div className={`dm-bubble ${message.deleted_at ? 'dm-deleted' : ''}`}><p>{message.deleted_at ? 'Message deleted' : message.body}</p></div>
         <div className="dm-message-meta"><time dateTime={message.created_at}>{formatDate(message.created_at)}</time>{message.sender_id === userId && !message.deleted_at && <span aria-label={person?.peer_read_sequence >= message.sequence ? 'Read' : 'Sent'}>{person?.peer_read_sequence >= message.sequence ? <CheckCheck size={15} /> : <Check size={15} />}{person?.peer_read_sequence >= message.sequence ? 'Read' : 'Sent'}</span>}
           <MessageActions message={message} own={message.sender_id === userId} api={api} onChanged={async row => { if (row) setMessages(old => mergeMessages(old, [row])); await inbox.refresh(); }} />
@@ -234,7 +254,7 @@ function Conversation({ conversationId, person: inboxPerson, userId, api, inbox,
     </div>
     {!nearBottom && messages.length > 0 && <button className="dm-jump" onClick={() => { forceScroll.current = true; setNearBottom(true); }}>Latest messages</button>}
     {error && <p className="error dm-error" role="alert">{error} <button className="text-button" onClick={refresh}>Retry loading</button></p>}
-    {person?.can_message === false ? <p className="dm-warning">{person.blocked_by_me ? 'You blocked this person. Unblock them to send messages.' : 'Messaging is unavailable in this conversation.'}</p> : <form className="dm-compose" onSubmit={send}><label className="sr-only" htmlFor={`direct-message-${userId}-${conversationId}`}>Write a private message</label><textarea id={`direct-message-${userId}-${conversationId}`} placeholder="Write a message…" rows={2} maxLength={4000} value={draft} disabled={sending || loading || !person} onChange={e => setDraft(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(e); } }} /><button className="primary" aria-label="Send private message" disabled={sending || !draft.trim() || !person}><Send size={20} /></button><small>Enter to send · Shift + Enter for a new line</small></form>}
+    {person?.can_message === false ? <p className="dm-warning">{person.blocked_by_me ? 'You blocked this person. Unblock them to send messages.' : 'Messaging is unavailable in this conversation.'}</p> : <form className="dm-compose" onSubmit={send}><label className="sr-only" htmlFor={`direct-message-${userId}-${conversationId}`}>Write a private message</label><textarea id={`direct-message-${userId}-${conversationId}`} placeholder="Write a message…" rows={2} maxLength={4000} value={draft} disabled={sending || loading || !person} onChange={e => setDraft(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(e); } }} /><button className="primary" aria-label="Send private message" disabled={sending || !draft.trim() || !person}><Send size={20} /></button><small role="status">{sending ? 'Sending…' : sent?.message || 'Enter to send · Shift + Enter for a new line'}</small></form>}
   </section>;
 }
 

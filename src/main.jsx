@@ -14,7 +14,8 @@ import { newPoll, PollFields, PostPoll } from './polls';
 import { PostImagePicker, PostImages, uploadPostImage } from './post-images';
 import { roomById, rooms } from './rooms';
 import { campusIdFromRoom, currentRoute, roomUrl, studyGroupIdFromRoom } from './routing';
-import { Status, useAction, useResource } from './async-ui';
+import { Disclosure } from './disclosure';
+import { Status, useAction, useResource, useConfirmation } from './async-ui';
 import { CampusPage } from './campus';
 import { campusApi } from './campus-api';
 import { StudyGroupsPage, StudyResourceText, moderateStudyPost } from './study-groups';
@@ -410,7 +411,7 @@ function EntryForm({ table, fields, profile, requireProfile, onSent, label, focu
 
 const replyPageSize = 20;
 
-function ReplyComposer({ postId, parentId, entry, label, focus, profile, requireProfile, onSent, cancel }) {
+function ReplyComposer({ postId, parentId, entry, label, focus, profile, requireProfile, onSent, cancel, confirm }) {
   const [body, setBody] = useState(entry?.body ?? '');
   const [images, setImages] = useState(entry?.reply_images ?? []);
   const [expectedEdit] = useState(entry?.edited_at);
@@ -441,6 +442,7 @@ function ReplyComposer({ postId, parentId, entry, label, focus, profile, require
         uploaded.current.clear();
         setBody('');
         setImages([]);
+        confirm(entry ? 'Reply updated' : 'Reply sent');
         await onSent();
       } finally { setStatus(''); }
     }, cause => {
@@ -493,7 +495,9 @@ function ReplyCard({ entry, postId, newest, refresh, onChanged, ...actions }) {
     {replying && <ReplyComposer postId={postId} parentId={entry.id}
       label={entry.profile?.username ? `Reply to @${entry.profile.username}` : 'Reply to this comment'} focus {...actions}
       onSent={async () => { setReplying(false); setExpanded(true); setBranchRevision(value => value + 1); await refresh(1); }} />}
-    {expanded && <ReplyBranch key={branchRevision} postId={postId} parentId={entry.id} newest={newest} onChanged={onChanged} {...actions} />}
+    <Disclosure open={expanded}>
+      <ReplyBranch key={branchRevision} postId={postId} parentId={entry.id} newest={newest} onChanged={onChanged} {...actions} />
+    </Disclosure>
   </article>;
 }
 
@@ -532,6 +536,8 @@ function Post({ post, refresh, update, onRoom, campus, studyGroup, initiallyExpa
   const [expanded, setExpanded] = useState(initiallyExpanded);
   const [confirmHide, setConfirmHide] = useState(false);
   const postElement = useRef(null);
+  const [likedHere, setLikedHere] = useState(false);
+  const fresh = actions.confirmation?.id === post.id;
   const repliesId = useId();
   const updatePoll = useCallback(poll => update(post.id, current => ({ ...current, poll })), [post.id, update]);
   useEffect(() => {
@@ -548,7 +554,7 @@ function Post({ post, refresh, update, onRoom, campus, studyGroup, initiallyExpa
   }
 
   return (
-    <article className="post" ref={postElement}>
+    <article className="post" ref={postElement} data-published={fresh || undefined}>
       <div className="entry-head">
         <Author entry={post} onMember={actions.openMember} />
         {(campus || studyGroup) ? (post.campus_pinned_at && <span className="campus-pinned-label"><Pin size={14} aria-hidden="true" /> {studyGroup ? 'Pinned discussion' : 'Announcement'}</span>)
@@ -559,11 +565,12 @@ function Post({ post, refresh, update, onRoom, campus, studyGroup, initiallyExpa
       <PostImages images={post.post_images} />
       {post.poll && <PostPoll postId={post.id} poll={post.poll} onUpdate={updatePoll} />}
       <div className="post-actions">
-        <button className={post.liked ? 'liked' : ''} aria-pressed={post.liked} aria-label={post.liked ? 'Remove like' : post.author_id === actions.userId ? 'Likes on your post' : 'Like post'}
+        <button className={post.liked && likedHere ? 'like-confirmed' : ''} onAnimationEnd={() => setLikedHere(false)} aria-pressed={post.liked} aria-label={post.liked ? 'Remove like' : post.author_id === actions.userId ? 'Likes on your post' : 'Like post'}
           disabled={pending || (!post.liked && post.author_id === actions.userId)} onClick={() => {
           if (!actions.profile) return actions.requireProfile();
           run(async () => {
             await setReaction(post, actions.userId);
+            setLikedHere(!post.liked);
             update(post.id, current => ({
               ...current, liked: !post.liked,
               reactionCount: Math.max(0, current.reactionCount + Number(!post.liked) - Number(current.liked)),
@@ -573,6 +580,7 @@ function Post({ post, refresh, update, onRoom, campus, studyGroup, initiallyExpa
         <button aria-expanded={expanded} aria-controls={repliesId} onClick={() => setExpanded(value => !value)}><MessageCircle size={17} />{post.replyCount ? `${post.replyCount} ${post.replyCount === 1 ? 'reply' : 'replies'}` : 'Reply'}</button>
         {canSave && <button type="button" className="post-save" aria-pressed={post.saved} aria-label={post.saved ? 'Remove saved post' : 'Save post'} disabled={pending} onClick={() => run(async () => {
           await setPostBookmark(post.id, !post.saved);
+          actions.confirm(post.saved ? 'Removed from saved posts' : 'Post saved');
           if (savedFeed) await refresh();
           else update(post.id, current => ({ ...current, saved: !post.saved }));
         }, 'Couldn’t update your saved posts. Try again.')}><Bookmark size={17} fill={post.saved ? 'currentColor' : 'none'} />{post.saved ? 'Saved' : 'Save'}</button>}
@@ -591,9 +599,9 @@ function Post({ post, refresh, update, onRoom, campus, studyGroup, initiallyExpa
         <button type="button" className="text-button danger" disabled={pending} onClick={() => moderate('hide')}>Confirm hide</button>
       </div>}
       {error && <p className="error" role="alert">{error}</p>}
-      <div id={repliesId} hidden={!expanded}>{expanded && <Replies post={post} onReplyChange={delta => {
+      <Disclosure id={repliesId} open={expanded}><Replies post={post} onReplyChange={delta => {
         if (delta) update(post.id, current => ({ ...current, replyCount: Math.max(0, current.replyCount + delta) }));
-      }} {...actions} />}</div>
+      }} {...actions} /></Disclosure>
     </article>
   );
 }
@@ -652,14 +660,15 @@ function Feed({ roomId, member, onRoom, postId, markRoomRead, memberships, canSa
     : feedSort !== 'latest' ? 'No posts with enough activity yet. Try Latest.'
     : savedFeed ? (page ? 'No saved posts on this page.' : 'No saved posts yet.')
     : joinedFeed ? (memberships?.items?.length ? 'No posts in your joined rooms yet.' : 'Join a room to see its posts here.')
-    : 'No posts in this room yet.';
+    : roomId ? 'No discussions here yet. Start one with New post.' : 'No discussions yet. Ask the community a question with New post.';
 
   return (
     <div className="feed">
-      {canSave && !roomId && !postId && <nav className="view-switch personal-feed-switch" aria-label="Post filters">
+      {!postId && <div className="feed-tools">
+      {canSave && !roomId && <nav className="view-switch personal-feed-switch" aria-label="Post filters">
         {feedFilters.map(([value, label]) => <button key={value} aria-pressed={filter === value} onClick={() => { setFilter(value); resetPage(); }}>{label}</button>)}
       </nav>}
-      {!postId && <div className="post-search" role="search" aria-label="Post search">
+      <div className="post-search" role="search" aria-label="Post search">
         <label className="post-search-input"><Search size={17} aria-hidden="true" />
           <input type="search" aria-label="Search posts" placeholder="Search posts" maxLength={120} value={query} onChange={event => setQuery(event.target.value)} />
         </label>
@@ -673,10 +682,11 @@ function Feed({ roomId, member, onRoom, postId, markRoomRead, memberships, canSa
             <option value="latest">Recency</option>
           </select>
         </>}
-      </div>}
-      {!postId && !query.trim() && <nav className="view-switch post-sort" aria-label="Sort posts">
+      </div>
+      {!query.trim() && <nav className="view-switch post-sort" aria-label="Sort posts">
         {feedOrders.map(([value, label]) => <button key={value} aria-pressed={feedSort === value} onClick={() => { setFeedSort(value); resetPage(); }}>{label}</button>)}
       </nav>}
+      </div>}
       <Status resource={resource} loading={searching ? 'Searching posts…' : 'Loading posts…'} />
       {postId && <button className="text-button" onClick={() => onRoom(roomId, 'posts')}>All posts in this room</button>}
       {posts?.length === 0 && <p className="state" role="status">{emptyMessage}</p>}
@@ -789,6 +799,7 @@ function App() {
   const [modal, setModal] = useState(null);
   const [preview, setPreview] = useState(null);
   const [notice, setNotice] = useState('');
+  const [confirmation, confirm] = useConfirmation();
   const [revision, setRevision] = useState(0);
   const [admin, setAdmin] = useState(null);
   const [roleError, setRoleError] = useState(false);
@@ -1025,7 +1036,7 @@ function App() {
   function openMember(id, anchor, onChanged) {
     if (canMessage && id) setPreview({ id, anchor, onChanged, viewer: userId });
   }
-  const actions = { profile: member ? profile : null, userId, requireProfile, onReport: setModal, openMember };
+  const actions = { profile: member ? profile : null, userId, requireProfile, onReport: setModal, openMember, confirm, confirmation };
   const accountName = needsOnboarding ? 'Finish registration' : profile?.name || (userId ? 'Set up profile' : 'Sign in');
 
   return (
@@ -1171,6 +1182,7 @@ function App() {
         <footer className="site-footer"><HelpLinks /></footer>
       </div>
 
+      <div className="action-confirmation" role="status">{confirmation?.message}</div>
       {modal === 'auth' && (!userId || registration || recovery) && <Modal title={recovery ? 'Choose a new password' : needsOnboarding ? 'Finish registration' : profile ? 'Your profile' : supabase && !userId ? 'Sign in to Interoom' : 'Choose a display name'} close={() => { setModal(null); setAuthNotice(''); }}>
         <AuthForm key={`${userId}:${Boolean(profile)}:${recovery}:${authMode}`} initialMode={authMode} initialNotice={authNotice} recovery={recovery} metadata={sessionUser?.user_metadata}
           userId={userId} profile={profile} registration={registration} invitation={invitation} onClearInvitation={forgetInvitation} onSaved={handleProfileSaved} onSignOut={signOut}
@@ -1183,6 +1195,7 @@ function App() {
       {(modal === 'compose' || modal?.campus || modal?.studyGroup) && <Compose selectedRoom={modal?.campus?.room_id ?? modal?.studyGroup?.room_id ?? roomId}
         space={modal?.campus ?? modal?.studyGroup} close={() => setModal(null)} onPosted={post => {
           navigate(post.room_id, 'posts', null, post.id);
+          confirm('Post published', post.id);
           setRevision(value => value + 1);
         }} />}
       {memberPreview && canMessage && <Modal title="Member profile" anchor={preview.anchor} close={() => setPreview(null)}>

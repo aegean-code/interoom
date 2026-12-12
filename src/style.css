@@ -581,3 +581,56 @@ dialog::backdrop { background: var(--overlay); }
   .welcome-note { gap: 0 10px; }
   .welcome-note .text-button { font-size: 12px; gap: 4px; }
 }
+
+/* Forum controls share one reading column, including the private discussions. */
+.feed-tools { display: flex; gap: 8px 14px; flex-wrap: wrap; align-items: center; }
+.feed-tools .personal-feed-switch { flex-basis: 100%; }
+.feed-tools .post-search { flex: 1 1 225px; min-width: 0; }
+.feed-tools .view-switch { flex-wrap: wrap; }
+.feed-tools .view-switch button { padding-inline: 9px; font-size: 14px; }
+.feed-toolbar { margin-bottom: 12px; }
+.feed-toolbar h2, .room-guide h2, .campus-discussion-header h2 { font: 500 30px/1.2 var(--font-display); letter-spacing: -.025em; }
+.room-guide h2 { font-size: 23px; color: var(--ink); text-transform: none; margin: 0; }
+.room-guide strong { font-size: 15px; }
+.room-guide small { font-size: 13px; line-height: 1.5; margin-top: 3px; }
+.room-guide > button { padding-block: 15px; }
+.room-etiquette, .room-etiquette strong { font-size: 13px; }
+.primary, .account, .dialog-actions .text-button { font-size: 14px; }
+.primary, .account { min-height: 40px; }
+.feed { gap: 14px; }
+.post { border: none; border-top: 1px solid var(--control-line); background: transparent; border-radius: 0; padding: 22px 0 4px; }
+.post-title { font: 600 clamp(23px, 2vw, 28px)/1.22 var(--font-display); letter-spacing: -.018em; }
+.post-body, .short-entry > p { font-size: 16px; line-height: 1.65; }
+.author strong { font-size: 15px; }
+.author small { margin-top: 1px; font-size: 13px; line-height: 1.45; }
+.author > div { min-width: 0; }
+.author .avatar { width: 38px; height: 38px; font-size: 13px; font-weight: 600; }
+.room-tag { font-size: 12px; color: var(--success); background: var(--sage-strong); min-height: 30px; }
+.post-actions { border: none; padding-top: 0; }
+.post-actions > button { font-size: 14px; min-height: 42px; }
+.post-actions button > svg, .entry-head button > svg, .view-switch button > svg { stroke-width: 1.8; }
+.reply-branch { padding-left: clamp(10px, 2vw, 22px); margin: 5px 0 5px 13px; border-left: 2px solid var(--accent-line); }
+.reply-branch .short-entry:last-child { border-bottom: none; padding-bottom: 0; }
+.reply-actions { font-size: 14px; }
+.replies .short-entry > p { margin-top: 9px; }
+.attachment-loading { color: var(--ink-soft); font-size: 13px; }
+.action-confirmation:not(:empty) {
+  position: fixed; bottom: max(22px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%);
+  z-index: 15; width: max-content; max-width: 90vw; pointer-events: none; padding: 10px 18px;
+  background: var(--green-fill); color: var(--on-green); border: 1px solid var(--control-line); border-radius: 5px;
+  font-size: 14px; box-shadow: 0 4px 12px var(--shadow);
+}
+@media (max-width: 650px) {
+  .feed-toolbar h2 { font-size: 25px; }
+  .feed-tools .view-switch button { padding-inline: 8px; min-height: 43px; }
+  .post { padding-top: 17px; }
+  .post-actions { gap: 3px 15px; }
+  .welcome + .below .main-column { min-width: 0; }
+  .entry-head { gap: 9px; }
+  .feed { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 369px) {
+  .feed-toolbar h2 { font-size: 22px; }
+  .feed-toolbar { gap: 6px; }
+  .feed-toolbar .primary { padding-inline: 9px; }
+}

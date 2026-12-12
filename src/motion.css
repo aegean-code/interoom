@@ -65,3 +65,21 @@ dialog[open]::backdrop, .mobile-backdrop { animation: ink-in var(--motion-menu) 
   scroll-behavior: auto !important;
 }
 :root[data-motion="reduce"] .globe-toggle { display: none; }
+
+@keyframes heart-press {
+  0% { scale: .94; }
+  42% { scale: 1.22; rotate: -6deg; }
+  100% { scale: 1; rotate: 0deg; }
+}
+.like-confirmed > svg { animation: heart-press var(--motion-page) var(--ease-out); }
+.post[data-published], .dm-message[data-sent] .dm-bubble, .action-confirmation:not(:empty) {
+  animation: arrive var(--motion-page) var(--ease-out);
+}
+.post-image-tile img, .post-image-preview img { animation: ink-in var(--motion-dialog) ease-out; }
+.discussion-disclosure {
+  display: grid; grid-template-rows: 0fr; opacity: 0;
+  transition: grid-template-rows var(--motion-dialog) var(--ease-out), opacity var(--motion-hover) ease-out;
+}
+.discussion-disclosure[data-open="true"] { grid-template-rows: 1fr; opacity: 1; }
+.discussion-disclosure > div { min-width: 0; min-height: 0; overflow: clip; overflow-clip-margin: 6px; }
+.discussion-disclosure[inert] > div { overflow-clip-margin: 0; }

@@ -21,6 +21,7 @@ export function Avatar({ name, userId, path: initialPath, className = 'avatar' }
   const { api, path } = usePhotoPath(userId, initialPath);
   const [image, setImage] = useState(null);
   useEffect(() => {
+    if (!path) return;
     let active = true;
     const load = () => { if (!document.hidden) api.url(path).then(url => { if (active) setImage({ path, url }); }).catch(() => { if (active) setImage(null); }); };
     load(); const timer = setInterval(load, 240_000); window.addEventListener('focus', load);

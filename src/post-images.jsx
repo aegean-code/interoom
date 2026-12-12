@@ -140,10 +140,10 @@ function PostImage({ id, index, reportId }) {
     return () => { controller.abort(); if (objectUrl) URL.revokeObjectURL(objectUrl); };
   }, [id, reportId, visible, retry]);
 
-  return <div ref={tile} className="post-image-tile">
+  return <div ref={tile} className="post-image-tile" aria-busy={visible && !url && !error}>
     {url ? <button type="button" className="post-image-button" onClick={() => dialog.current.showModal()} aria-label={`Open attachment ${index + 1}`}>
-      <img src={url} alt={`Attachment ${index + 1}`} />
-    </button> : error ? <button type="button" className="text-button" onClick={() => { setError(false); setRetry(value => value + 1); }}>Retry image</button> : null}
+      <img src={url} decoding="async" alt={`Attachment ${index + 1}`} onError={() => { setUrl(null); setError(true); }} />
+    </button> : error ? <button type="button" className="text-button" onClick={() => { setError(false); setRetry(value => value + 1); }}>Retry image</button> : visible && <span className="attachment-loading">Loading image…</span>}
     {url && <dialog ref={dialog} className="post-image-dialog" aria-label={`Attachment ${index + 1}`}>
       <button type="button" className="icon-button" aria-label="Close image" onClick={() => dialog.current.close()}><X size={20} /></button>
       <img src={url} alt={`Attachment ${index + 1}`} />
