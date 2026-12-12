@@ -27,6 +27,12 @@ export function MemberMiniProfile({ memberId, openConversation, onChanged }) {
   }, [memberId]);
   const { items: profile, error, refresh } = useResource(load);
   const action = useAction();
+  useEffect(() => {
+    const timer = setInterval(() => {
+      if (!document.hidden && document.hasFocus()) refresh();
+    }, 30_000);
+    return () => clearInterval(timer);
+  }, [refresh]);
 
   // Never keep showing the previous payload on access denial or a failed refresh.
   if (error) return <div className="member-mini-status" role="alert">
@@ -65,7 +71,7 @@ export function MemberMiniProfile({ memberId, openConversation, onChanged }) {
     {action.error && <p className="error" role="alert">{action.error}</p>}
     {profile.bio && <p className="member-mini-bio">{profile.bio}</p>}
     {profile.interests && <p className="member-mini-interests"><strong>Interests</strong> {profile.interests}</p>}
-    <ReputationStats summary={profile.reputation} />
+    <ReputationStats summary={profile.reputation} own={profile.relationship === 'self'} />
     <section className="member-mini-posts" aria-label="Recent public posts">
       <h4>Recent public discussions</h4>
       {posts.length ? <ul>{posts.map(post => <li key={post.id}>

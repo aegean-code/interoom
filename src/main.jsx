@@ -56,7 +56,7 @@ function OrbitalGlobe({ onExplore }) {
   return <div ref={art} className={`globe-art ${paused || !visible ? 'globe-paused' : ''}`}>
     <button type="button" className="globe-visual-link" onPointerEnter={prepareGlobe} onFocus={prepareGlobe} onClick={onExplore} aria-label="Explore the Student Globe" title="Explore the Student Globe">
       <div className="globe-illustration" aria-hidden="true">
-      <svg className="globe-orbit" viewBox="0 0 220 220">
+      <svg role="img" aria-hidden="true" className="globe-orbit" viewBox="0 0 220 220">
         <defs><path id="globe-type-path" d="M 110,110 m -98,0 a 98,98 0 1,1 196,0 a 98,98 0 1,1 -196,0" /></defs>
         <text><textPath href="#globe-type-path" textLength="615">INTEROOM · AROUND THE WORLD · INTEROOM · AROUND THE WORLD · </textPath></text>
       </svg>
@@ -67,7 +67,7 @@ function OrbitalGlobe({ onExplore }) {
       <svg className="globe-star" viewBox="0 0 32 32"><path d="M16 2v28M2 16h28M6 6l20 20M6 26L26 6" fill="none" stroke="currentColor" strokeWidth="2" /></svg>
       </div>
     </button>
-    <button className="globe-toggle" aria-pressed={paused} aria-label={paused ? 'Play globe animation' : 'Pause globe animation'} onClick={() => setPaused(value => !value)}>
+    <button className="globe-toggle" aria-label={paused ? 'Play motion on globe' : 'Pause motion on globe'} onClick={() => setPaused(value => !value)}>
       {paused ? <Play size={11} /> : <Pause size={11} />} {paused ? 'Play motion' : 'Pause motion'}
     </button>
   </div>;

@@ -2,6 +2,7 @@ import React, { useCallback, useState } from 'react';
 import { Award, GraduationCap, ShieldCheck } from 'lucide-react';
 import { Status, useAction, useResource } from './async-ui';
 import { supabase } from './community';
+import { ReputationStats } from './reputation.jsx';
 import { trustError } from './trust-api';
 
 const definitions = {
@@ -40,12 +41,13 @@ export function ProfileBadges({ badges }) {
 }
 
 export function AccountBadges({ userId, children }) {
-  const load = useCallback(() => request('member_badges', { targets: [userId] }), [userId]);
+  const load = useCallback(() => request('member_mini_profile', { target_member: userId }), [userId]);
   const { items } = useResource(load);
   return <section className="profile-badges" aria-label="Earned badges">
     <h3>Badges</h3>
     {children}
-    <MemberBadges badges={items?.[userId]} achievementsOnly />
+    <MemberBadges badges={items?.badges} achievementsOnly />
+    <ReputationStats own summary={items?.reputation} />
   </section>;
 }
 

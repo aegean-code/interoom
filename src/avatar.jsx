@@ -28,7 +28,10 @@ export function Avatar({ name, userId, path: initialPath, className = 'avatar' }
     return () => { active = false; clearInterval(timer); window.removeEventListener('focus', load); };
   }, [api, path]);
   const url = image?.path === path ? image.url : null;
-  return <span className={`${className} profile-avatar`} aria-hidden="true">{url ? <img src={url} alt="" decoding="async" referrerPolicy="no-referrer" onError={() => { api.invalidate(path); setImage(null); }} /> : (name || 'Member').trim().split(/\s+/).slice(0, 2).map(word => word[0]).join('')}</span>;
+  const initials = (name || 'Member').trim().split(/\s+/).slice(0, 2).map(word => word[0]).join('');
+  return <span className={`${className} profile-avatar`} aria-hidden="true" data-initials={url ? undefined : initials}>
+    {url && <img src={url} alt="" decoding="async" referrerPolicy="no-referrer" onError={() => { api.invalidate(path); setImage(null); }} />}
+  </span>;
 }
 
 export function AvatarEditor({ userId, name, path: initialPath, disabled = false }) {

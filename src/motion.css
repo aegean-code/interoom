@@ -83,3 +83,13 @@ dialog[open]::backdrop, .mobile-backdrop { animation: ink-in var(--motion-menu) 
 .discussion-disclosure[data-open="true"] { grid-template-rows: 1fr; opacity: 1; }
 .discussion-disclosure > div { min-width: 0; min-height: 0; overflow: clip; overflow-clip-margin: 6px; }
 .discussion-disclosure[inert] > div { overflow-clip-margin: 0; }
+@keyframes tier-award {
+  0% { scale: 1; }
+  36% { scale: 1.18; rotate: -9deg; }
+  72% { scale: 1.04; rotate: 3deg; }
+}
+.reputation-stats[data-feedback] .reputation-score strong {
+  display: inline-block;
+  animation: arrive var(--motion-dialog) var(--ease-out);
+}
+.reputation-stats[data-feedback="tier"] .reputation-tier svg { animation: tier-award var(--motion-tier) var(--ease-out); }

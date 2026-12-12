@@ -183,8 +183,7 @@
   .student-globe-heading h1 { font-size: 36px; }
   .student-globe-heading .globe-edit-profile { min-height: 36px; background: none; padding: 0; color: var(--accent); border: 0; font-size: 14px; }
   .globe-atlas-meta, .globe-atlas-caption { padding: 7px; gap: 4px 9px; min-height: 0; }
-  .globe-atlas-caption > span:first-child { font-size: 0; }
-  .globe-atlas-caption > span:first-child::after { content: 'Drag to rotate'; font-size: 12px; }
+  .globe-key-hint { display: none; }
   .globe-places { max-height: min(50dvh, 350px); }
   .globe-country-heading { margin-bottom: 10px; }
   .globe-list-heading { margin-top: 12px; }

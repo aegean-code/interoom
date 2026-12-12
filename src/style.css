@@ -513,9 +513,6 @@ dialog::backdrop { background: var(--overlay); }
 .welcome-copy > p { max-width: 485px; line-height: 1.75; font-size: 15px; }
 .welcome-eyebrow { letter-spacing: .12em; font-weight: 600; }
 .content { max-width: 1190px; }
-.member-card { border-radius: 3px; padding: 25px 26px; }
-.member-grid { gap: 14px; }
-.member-card h2 { letter-spacing: -.025em; }
 .settings-panel { border-radius: 3px; }
 .sidebar nav button svg, .topbar-actions svg { stroke-width: 1.8; }
 .globe-visual-link {
@@ -633,4 +630,32 @@ dialog::backdrop { background: var(--overlay); }
   .feed-toolbar h2 { font-size: 22px; }
   .feed-toolbar { gap: 6px; }
   .feed-toolbar .primary { padding-inline: 9px; }
+}
+
+.page-intro h1 { font: 500 clamp(34px, 4vw, 52px)/1.08 var(--font-display); letter-spacing: -.032em; }
+.page-intro p { font-size: 16px; }
+:is(.study-groups, .campus-page) > .member-search-form { margin: 0 0 12px; width: min(100%, 520px); max-width: none; flex: none; }
+:is(.study-groups, .campus-page) > .trust-list > .trust-card,
+.campus-page > .trust-card, .campus-page .campus-member {
+  background: transparent; border: 0; border-top: 1px solid var(--control-line); border-radius: 0; padding: 18px 0;
+}
+:is(.study-groups, .campus-page) .trust-card h2, .study-empty h2 { font: 600 24px/1.22 var(--font-display); }
+.study-groups .study-title { font: inherit; color: var(--ink); text-decoration: none; }
+.study-groups .study-title:hover { color: var(--accent); text-decoration: underline; }
+.study-tags li { background: var(--sage-strong); border: 0; border-radius: 2px; color: var(--success); }
+.study-empty { border-top: 1px solid var(--control-line); padding: 24px 0; }
+.study-empty h2 { margin: 0 0 8px; }
+.study-empty p { color: var(--muted); }
+.notification-center { border-radius: 6px; }
+.notification-center h2, .dm-thread-heading h2, .dm-inbox-heading h2, .dialog-title h2 { font: 600 23px/1.2 var(--font-display); letter-spacing: -.02em; }
+.notification-item:hover:not(:disabled) { background-color: var(--sage); }
+.notification-center header { position: sticky; top: 0; background: var(--paper); z-index: 1; }
+.dm-thread-heading .dm-avatar { margin: 0; background: var(--sage-strong); }
+@media (max-width: 650px) {
+  .view-switch { flex-wrap: wrap; }
+  .dm-thread-heading h2 { font-size: 19px; }
+  .study-groups, .campus-page, .members-page { min-width: 0; }
+  .study-groups { grid-template-columns: minmax(0, 1fr); }
+  :is(.study-groups, .campus-page) > .member-search-form { min-width: 0; }
+  .member-card .account, .campus-page .account, .study-groups .account { max-width: 100%; }
 }

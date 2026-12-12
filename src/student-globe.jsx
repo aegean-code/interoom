@@ -240,7 +240,7 @@ export default function GlobePage({ eligible, loading, selectedCode, selectedCit
             }
           }} />
         <figcaption className="globe-atlas-caption">
-          <span>Drag to rotate · Home to reset</span>
+          <span>Drag to rotate<span className="globe-key-hint"> · Home to reset</span></span>
           {campuses.length > 0 ? <span className="globe-legend"><i className="globe-legend-campus" aria-hidden="true" /> Verified campus</span>
             : <>
               {(country ? cities : countries).some(place => place.count > 0) && <span className="globe-legend"><i aria-hidden="true" /> {country ? 'Cities with students' : 'Countries with students'}</span>}

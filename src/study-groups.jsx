@@ -131,7 +131,7 @@ function GroupDetail({ group, refresh, goBack, report, renderDiscussion }) {
       <button type="button" className="text-button back" onClick={goBack}><ArrowLeft size={15} /> Study groups</button>
       <h1>{group.name}</h1>
       <GroupSummary group={group} />
-      <p className="study-access">{group.approval_required ? 'Private · approval required' : 'Public study group'}</p>
+      <p className="study-access">{group.approval_required ? 'Private · approval required' : 'Open to join · Members read discussions'}</p>
       <div className="dialog-actions">
         {group.can_manage ? <>
           {group.approval_required && <button type="button" className="account" aria-expanded={showRequests} onClick={() => setShowRequests(value => !value)}>Membership requests</button>}
@@ -197,11 +197,14 @@ export function StudyGroupsPage({ groupId, eligible, signIn, onOpen, report, ren
       <button className="account">Search</button>
     </form>
     <Status resource={directory} loading="Loading study groups…" />
-    {directory.items?.length === 0 && <p className="state">No study groups found.</p>}
+    {directory.items?.length === 0 && <div className="study-empty" role="status">
+      <h2>{query ? 'No matching groups' : own ? 'You haven’t joined a group yet' : 'Start a study group'}</h2>
+      <p>{query ? 'Try a shorter subject or group name.' : own ? 'Use Find groups to look for a subject or exam.' : 'Choose a subject and tell classmates what you want to work on together.'}</p>
+    </div>}
     <div className="trust-list">
       {directory.items?.slice(0, pageSize).map(group => <article className="trust-card" key={group.id}>
         <header><h2><button type="button" className="text-button study-title" onClick={() => onOpen(group.id)}>{group.name}</button></h2>
-          <span className="trust-pill">{group.approval_required ? 'Private' : 'Public'}</span></header>
+          <span className="trust-pill">{group.approval_required ? 'Approval required' : 'Open to join'}</span></header>
         <GroupSummary group={group} />
         {group.membership && <small>{group.membership === 'pending' ? 'Request pending' : 'Joined'}</small>}
       </article>)}
