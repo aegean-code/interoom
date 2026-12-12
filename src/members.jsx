@@ -8,6 +8,7 @@ import { GlobeProfile } from './globe-profile';
 import './members.css';
 import { StudentBadge } from './trust';
 import { MemberBadges, ProfileBadges } from './badges';
+import { ReputationStats } from './reputation';
 
 export const membersApi = createMembersApi(supabase);
 const tabs = [['discover', 'Discover'], ['recommended', 'For you'], ['friends', 'Friends'], ['requests', 'Requests']];
@@ -17,7 +18,7 @@ const matchFilters = [
 ];
 const countryNames = new Intl.DisplayNames('en', { type: 'region' });
 
-function ProfileDetails({ userId, initial, save, cancel, editBasic, badges, openPrivacy }) {
+function ProfileDetails({ userId, initial, save, cancel, editBasic, badges, reputation, openPrivacy }) {
   const [values, setValues] = useState(() => ({ bio: initial.bio ?? '', interests: initial.interests ?? '',
     languages: initial.languages ?? '', subjects: initial.subjects ?? '', international_experience: initial.international_experience ?? '' }));
   const [pending, setPending] = useState(false), [error, setError] = useState('');
@@ -31,6 +32,7 @@ function ProfileDetails({ userId, initial, save, cancel, editBasic, badges, open
     {openPrivacy && <button type="button" className="text-button" onClick={openPrivacy}>Profile privacy settings</button>}
     <AvatarEditor userId={userId} name="You" path={initial.avatar_path} disabled={pending} />
     <ProfileBadges badges={badges} />
+    <ReputationStats summary={reputation} />
     <label>Bio<textarea rows={3} maxLength={280} value={values.bio} onChange={e => update('bio', e.target.value)} placeholder="What brought you here?" /></label>
     <label>Interests<input maxLength={160} value={values.interests} onChange={e => update('interests', e.target.value)} placeholder="Robotics, football, films…" /><small>Separate interests with commas.</small></label>
     <label>Languages spoken<input maxLength={120} value={values.languages} onChange={e => update('languages', e.target.value)} placeholder="Turkish, English…" /><small>Separate languages with commas.</small></label>
@@ -92,13 +94,17 @@ export function MembersPage({
         setDirectory(previous => ({ ...previous, page: Math.max(0, Math.ceil(result.total / 24) - 1) }));
         return;
       }
-      setData(current => ({ ...result, key, placeKey, badges: current?.key === key ? current.badges : undefined }));
-      if (api.badges) {
-        try {
-          const badges = await api.badges([userId, ...result.items.map(person => person.id)]);
+      setData(current => ({ ...result, key, placeKey, badges: current?.key === key ? current.badges : undefined,
+        reputation: current?.key === key ? current.reputation : undefined }));
+      const targets = [userId, ...result.items.map(person => person.id)];
+      await Promise.all([
+        api.badges?.(targets).then(badges => {
           if (version === request.current) setData(current => ({ ...current, badges }));
-        } catch { /* The directory remains usable if badge information is unavailable. */ }
-      }
+        }).catch(() => { /* Keep directory usable without badge data. */ }),
+        api.reputation?.(targets).then(reputation => {
+          if (version === request.current) setData(current => ({ ...current, reputation }));
+        }).catch(() => { /* Keep directory usable without reputation data. */ }),
+      ].filter(Boolean));
     }
     catch (e) { if (version === request.current) setData({ key, loadError: memberError(e) }); }
   }, [api, eligible, userId, country, city, school, query, section, page, match, key, placeKey]);
@@ -144,7 +150,7 @@ export function MembersPage({
         <button aria-pressed={profileTab === 'globe'} onClick={() => setProfileTab('globe')}>Student Globe</button>
       </div>
       {profileTab === 'globe' ? <GlobeProfile key={profileLocationKey} api={api} campus={campus} editBasic={editBasic} close={closeProfile} focusHeading={startEditing} /> :
-        visible?.own && <ProfileDetails userId={userId} badges={visible.badges?.[userId] ?? (visible.badges ? [] : undefined)} initial={visible.own} cancel={closeProfile} editBasic={editBasic} openPrivacy={openPrivacy} save={async values => { await api.save(values); closeProfile(); await latestRefresh.current(); }} />}
+        visible?.own && <ProfileDetails userId={userId} badges={visible.badges?.[userId] ?? (visible.badges ? [] : undefined)} reputation={visible.reputation?.[userId]} initial={visible.own} cancel={closeProfile} editBasic={editBasic} openPrivacy={openPrivacy} save={async values => { await api.save(values); closeProfile(); await latestRefresh.current(); }} />}
     </div>}
     <div className="members-toolbar"><div className="view-switch">{tabs.map(([value, label]) => <button key={value} aria-pressed={section === value} onClick={() => changeSection(value)}>{label}{value === 'requests' && visible?.incoming_count > 0 && <span className="unread-badge" aria-label={`${visible.incoming_count} incoming friend requests`}>{visible.incoming_count}</span>}{value === 'friends' && visible?.friends_count > 0 && <span className="member-count">{visible.friends_count}</span>}</button>)}</div>
       <form className="member-search-form" onSubmit={event => { event.preventDefault(); setDirectory(previous => ({ ...previous, query: draft.trim(), page: 0 })); }}>
@@ -175,6 +181,7 @@ export function MembersPage({
       {(person.country) && <p className="member-location"><Globe2 size={14} aria-hidden="true" />{person.country}</p>}
       <StudentBadge verification={person.verified_school || null} />
       <MemberBadges badges={visible.badges?.[person.id]} skipVerified={Boolean(person.verified_school)} />
+       <ReputationStats compact summary={visible.reputation?.[person.id]} />
       {person.bio && <p className="member-bio">{person.bio}</p>}
       {(person.interests || person.languages || person.subjects) && <ProfileTopics interests={person.interests} languages={person.languages} subjects={person.subjects} />}
       {person.reasons?.length > 0 && <ul className="member-match-reasons" aria-label="Why you matched">
