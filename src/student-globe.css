@@ -149,3 +149,14 @@
   .globe-country-panel { padding: 16px; }
   .globe-atlas { padding: 0 6px; }
 }
+
+/* Country identities use actual flags; text remains the accessible label. */
+.globe-place-icon img, .globe-heading-icon img {
+  display: block;
+  width: 27px;
+  height: 20px;
+  object-fit: cover;
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px var(--line);
+}
+.globe-heading-icon img { width: 30px; height: 22px; }
