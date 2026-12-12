@@ -40,10 +40,11 @@ const kinds = { posts: 'post', replies: 'reply', messages: 'message' };
 const feedFilters = [['recent', 'All rooms'], ['joined', 'Joined rooms'], ['saved', 'Saved']];
 const feedOrders = [['latest', 'Latest'], ['trending', 'Trending'], ['popular', 'Popular']];
 
-function OrbitalGlobe() {
+function OrbitalGlobe({ onExplore }) {
   const [paused, setPaused] = useState(false);
   return <div className={`globe-art ${paused ? 'globe-paused' : ''}`}>
-    <div className="globe-illustration" aria-hidden="true">
+    <button type="button" className="globe-visual-link" onClick={onExplore} aria-label="Explore the Student Globe" title="Explore the Student Globe">
+      <div className="globe-illustration" aria-hidden="true">
       <svg className="globe-orbit" viewBox="0 0 220 220">
         <defs><path id="globe-type-path" d="M 110,110 m -98,0 a 98,98 0 1,1 196,0 a 98,98 0 1,1 -196,0" /></defs>
         <text><textPath href="#globe-type-path" textLength="615">INTEROOM · AROUND THE WORLD · INTEROOM · AROUND THE WORLD · </textPath></text>
@@ -53,7 +54,8 @@ function OrbitalGlobe() {
         <span className="globe-equator" /><span className="globe-latitude globe-north" /><span className="globe-latitude globe-south" />
       </div></div>
       <svg className="globe-star" viewBox="0 0 32 32"><path d="M16 2v28M2 16h28M6 6l20 20M6 26L26 6" fill="none" stroke="currentColor" strokeWidth="2" /></svg>
-    </div>
+      </div>
+    </button>
     <button className="globe-toggle" aria-label={paused ? 'Play globe animation' : 'Pause globe animation'} onClick={() => setPaused(value => !value)}>
       {paused ? <Play size={11} /> : <Pause size={11} />} {paused ? 'Play motion' : 'Pause motion'}
     </button>
@@ -1077,7 +1079,7 @@ function App() {
           </> : <>
           {!room ? <section className="welcome">
             <div className="welcome-copy"><span className="welcome-eyebrow">Different schools. A shared room.</span><h1>Welcome to<br /><em>Interoom.</em></h1><p>A place to talk about school, moving abroad, and the things your friends back home might not get.</p><div className="welcome-note"><span>New here? Start with a hello.</span><button className="text-button" onClick={() => navigate('general', 'chat')}>Go to General <ArrowRight size={14} /></button></div><button className="text-button welcome-globe-link" onClick={() => navigate(null, 'globe')}><Globe2 size={14} /> Explore the Student Globe</button></div>
-            <OrbitalGlobe />
+            <OrbitalGlobe onExplore={() => navigate(null, 'globe')} />
           </section> : <div className="page-intro">
             <button className="text-button back" onClick={() => navigate(null)}><ArrowLeft size={15} /> All conversations</button>
             <h1>{room.name}</h1><p>{room.description}</p>
