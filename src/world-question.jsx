@@ -53,7 +53,7 @@ export function WorldQuestion({ member, admin, revision, onOpen, onExplore, onSi
     {!member ? <>
       <p>One question, different perspectives. Join students sharing what life and education are like around the world.</p>
       <button type="button" className="primary" onClick={onSignIn}>Join the conversation <ArrowRight size={16} /></button>
-    </> : loading ? <p className="world-question-status" role="status">Finding this week's discussion…</p>
+    </> : loading ? <p className="world-question-status" role="status">Finding the featured discussion…</p>
       : error ? <div className="world-question-status" role="alert">Couldn’t load the featured discussion. <button className="text-button" onClick={() => setRetry(n => n + 1)}>Try again</button></div>
       : question ? <>
         <span className="world-question-label">Featured community question · {roomById[question.room_id]?.name ?? 'Posts'}</span>
