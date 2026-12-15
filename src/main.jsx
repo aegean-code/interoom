@@ -11,6 +11,7 @@ import {
 } from './community';
 import { postFeedPageSize } from './posts';
 import { WorldQuestion, worldQuestionApi } from './world-question';
+import { ShareDiscussion } from './sharing.jsx';
 import { newPoll, PollFields, PostPoll } from './polls';
 import { PostImagePicker, PostImages, uploadPostImage } from './post-images';
 import { roomById, rooms } from './rooms';
@@ -596,6 +597,7 @@ function Post({ post, refresh, update, onRoom, campus, studyGroup, initiallyExpa
           <button type="button" disabled={pending} onClick={() => moderate(post.campus_pinned_at ? 'unpin' : 'pin')}><Pin size={17} />{post.campus_pinned_at ? 'Unpin discussion' : 'Pin discussion'}</button>
           <button type="button" disabled={pending} aria-expanded={confirmHide} onClick={() => setConfirmHide(value => !value)}>Hide discussion</button>
         </>}
+        {roomById[post.room_id] && <ShareDiscussion post={post} />}
         {actions.admin && !campus && !studyGroup && roomById[post.room_id] && <button type="button"
           disabled={pending} onClick={() => run(() => actions.featureWorldQuestion(post.id), 'Couldn’t feature this discussion. Try again.')}>
           <Globe2 size={17} aria-hidden="true" /> Feature in Ask the World
