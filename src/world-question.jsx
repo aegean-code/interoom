@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { ArrowRight, Globe2, MessageCircle } from 'lucide-react';
 import { supabase } from './community';
 import { roomById } from './rooms';
+import { ShareDiscussion } from './sharing.jsx';
 import { createWorldQuestionApi } from './world-question-api';
 import './world-question.css';
 
@@ -62,6 +63,7 @@ export function WorldQuestion({ member, admin, revision, onOpen, onExplore, onSi
           <button className="primary" type="button" onClick={() => onOpen(question)}>
             <MessageCircle size={16} aria-hidden="true" /> Join the discussion
           </button>
+          <ShareDiscussion post={{ id: question.post_id, room_id: question.room_id, title: question.title }} />
           {admin && <button className="text-button" disabled={clearing} onClick={clearFeature}>
             {clearing ? 'Removing…' : 'Remove feature'}
           </button>}
