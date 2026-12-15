@@ -1,0 +1,29 @@
+.world-question {
+  display: grid;
+  gap: 15px;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--accent);
+  background: var(--paper);
+  border-radius: 5px;
+  padding: clamp(18px, 3vw, 28px);
+  margin: 0 0 30px;
+  max-width: 100%;
+}
+.world-question-identity { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.world-question-symbol { width: 44px; height: 44px; flex: none; border-radius: 50%; display: grid; place-items: center; background: var(--sage); color: var(--success); }
+.world-question-eyebrow, .world-question-label {
+  display: block; color: var(--muted); font-size: 11px; letter-spacing: .045em;
+}
+.world-question h2 { margin: 2px 0 0; font: 500 clamp(25px,3.2vw,33px)/1.15 var(--font-display); }
+.world-question h3 { margin: 0; font: 500 clamp(21px,3vw,30px)/1.17 var(--font-display); max-width: 740px; overflow-wrap: anywhere; }
+.world-question > p, .world-question-excerpt { margin: 0; line-height: 1.6; max-width: 740px; font-size: 14px; color: var(--ink-soft); white-space: pre-wrap; overflow-wrap: anywhere; }
+.world-question-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; }
+.world-question-actions .primary { min-height: 40px; }
+.world-question .world-question-status, .world-question .world-question-admin-note { color: var(--muted); font-size: 12px; }
+.world-question .world-question-status { padding: 5px 0; }
+.world-question .world-question-admin-note { max-width: 620px; }
+.world-question .world-question-status .text-button { margin-left: 6px; }
+@media (max-width: 600px) {
+  .world-question { gap: 13px; margin-bottom: 23px; padding: 17px; }
+  .world-question-symbol { width: 40px; height: 40px; }
+}
