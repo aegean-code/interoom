@@ -10,6 +10,8 @@ import {
   saveProfile, saveRegistration, searchInstitutions, setPostBookmark, setReaction, setRoomMembership, supabase,
 } from './community';
 import { postFeedPageSize } from './posts';
+import { WorldQuestion, worldQuestionApi } from './world-question';
+import { ShareDiscussion } from './sharing.jsx';
 import { newPoll, PollFields, PostPoll } from './polls';
 import { PostImagePicker, PostImages, uploadPostImage } from './post-images';
 import { roomById, rooms } from './rooms';
@@ -595,6 +597,11 @@ function Post({ post, refresh, update, onRoom, campus, studyGroup, initiallyExpa
           <button type="button" disabled={pending} onClick={() => moderate(post.campus_pinned_at ? 'unpin' : 'pin')}><Pin size={17} />{post.campus_pinned_at ? 'Unpin discussion' : 'Pin discussion'}</button>
           <button type="button" disabled={pending} aria-expanded={confirmHide} onClick={() => setConfirmHide(value => !value)}>Hide discussion</button>
         </>}
+        {roomById[post.room_id] && <ShareDiscussion post={post} />}
+        {actions.admin && !campus && !studyGroup && roomById[post.room_id] && <button type="button"
+          disabled={pending} onClick={() => run(() => actions.featureWorldQuestion(post.id), 'Couldn’t feature this discussion. Try again.')}>
+          <Globe2 size={17} aria-hidden="true" /> Feature in Ask the World
+        </button>}
         <EntryControls entry={post} table="posts" onDelete={refresh} {...actions} />
       </div>
       {confirmHide && <div className="dialog-actions">
@@ -804,6 +811,7 @@ function App() {
   const [notice, setNotice] = useState('');
   const [confirmation, confirm] = useConfirmation();
   const [revision, setRevision] = useState(0);
+  const [worldQuestionRevision, setWorldQuestionRevision] = useState(0);
   const [admin, setAdmin] = useState(null);
   const [roleError, setRoleError] = useState(false);
   const [roleRetry, setRoleRetry] = useState(0);
@@ -1042,7 +1050,13 @@ function App() {
   function openMember(id, anchor, onChanged) {
     if (canMessage && id) setPreview({ id, anchor, onChanged, viewer: userId });
   }
-  const actions = { profile: member ? profile : null, userId, requireProfile, onReport: setModal, openMember, confirm, confirmation };
+  async function featureWorldQuestion(postId) {
+    await worldQuestionApi.feature(postId);
+    setWorldQuestionRevision(current => current + 1);
+    confirm(postId ? 'Discussion featured in Ask the World.' : 'Featured discussion removed.');
+  }
+  const actions = { profile: member ? profile : null, userId, requireProfile, onReport: setModal,
+    openMember, confirm, confirmation, admin: Boolean(admin), featureWorldQuestion };
   const accountName = needsOnboarding ? 'Finish registration' : profile?.name || (userId ? 'Set up profile' : 'Sign in');
 
   return (
@@ -1154,6 +1168,10 @@ function App() {
             {canMessage && <RoomMembership key={room.id} roomId={room.id} memberships={memberships} />}
           </div>}
 
+          {!room && view === 'posts' && !postId && <WorldQuestion member={canMessage} admin={Boolean(admin)}
+            revision={worldQuestionRevision} onOpen={item => navigate(item.room_id, 'posts', null, item.post_id)}
+            onExplore={() => navigate('culture-exchange', 'posts')} onSignIn={requireProfile}
+            onClear={() => featureWorldQuestion(null)} />}
           {!supabase && <p className="demo-note">Interoom is being connected. Accounts and conversations will be available shortly.</p>}
           {profileError && <p className="state" role="alert">Couldn’t load your profile. <button className="text-button" onClick={requireProfile}>Try again</button></p>}
           {notice && <p className="demo-note" role="status">{notice}</p>}
