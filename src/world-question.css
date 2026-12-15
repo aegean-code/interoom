@@ -27,3 +27,6 @@
   .world-question { gap: 13px; margin-bottom: 23px; padding: 17px; }
   .world-question-symbol { width: 40px; height: 40px; }
 }
+
+.world-question .discussion-share { display: inline-flex; align-items: center; gap: 7px; padding: 8px 4px; border: 0; background: transparent; color: var(--accent); font: inherit; font-size: 13px; }
+.world-question .discussion-share:hover { color: var(--accent-hover); text-decoration: underline; text-underline-offset: 3px; }
