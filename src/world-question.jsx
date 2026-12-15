@@ -57,8 +57,8 @@ export function WorldQuestion({ member, admin, revision, onOpen, onExplore, onSi
       : error ? <div className="world-question-status" role="alert">Couldn’t load the featured discussion. <button className="text-button" onClick={() => setRetry(n => n + 1)}>Try again</button></div>
       : question ? <>
         <span className="world-question-label">Featured community question · {roomById[question.room_id]?.name ?? 'Posts'}</span>
-        <h3>{question.title?.trim() || question.excerpt?.split('\n')[0].slice(0,100) || 'A question from Interoom'}</h3>
-        {question.excerpt && <p className="world-question-excerpt">{question.excerpt}</p>}
+        <h3>{question.title?.trim() || question.excerpt?.split('\n')[0].slice(0,140) || 'A question from Interoom'}</h3>
+        {question.title?.trim() && question.excerpt && <p className="world-question-excerpt">{question.excerpt}</p>}
         <div className="world-question-actions">
           <button className="primary" type="button" onClick={() => onOpen(question)}>
             <MessageCircle size={16} aria-hidden="true" /> Join the discussion
